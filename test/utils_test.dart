@@ -71,21 +71,44 @@ void main() {
     );
 
     test(
-      'rounds 5% platform fee to nearest rupiah (1010 -> 1051, 1009 -> 1050)',
+      'rounds 5% platform fee half-up to nearest rupiah across boundaries',
       () {
-        expect(ProfitCalculator.hitungBiayaPlatform(1010), 1051);
-        expect(ProfitCalculator.hitungBiayaPlatform(1009), 1050);
+        expect(ProfitCalculator.hitungBiayaPlatform(1), 1000); // 0.05 -> 0
+        expect(ProfitCalculator.hitungBiayaPlatform(9), 1000); // 0.45 -> 0
+        expect(ProfitCalculator.hitungBiayaPlatform(10), 1001); // 0.50 -> 1
+        expect(ProfitCalculator.hitungBiayaPlatform(1000), 1050); // 50.00 -> 50
+        expect(ProfitCalculator.hitungBiayaPlatform(1009), 1050); // 50.45 -> 50
+        expect(ProfitCalculator.hitungBiayaPlatform(1010), 1051); // 50.50 -> 51
+        expect(ProfitCalculator.hitungBiayaPlatform(1011), 1051); // 50.55 -> 51
+        expect(ProfitCalculator.hitungBiayaPlatform(1019), 1051); // 50.95 -> 51
+        expect(ProfitCalculator.hitungBiayaPlatform(1020), 1051); // 51.00 -> 51
+        expect(ProfitCalculator.hitungBiayaPersen(1010), 51);
+        expect(
+          () => ProfitCalculator.hitungBiayaPlatform(-1),
+          throwsArgumentError,
+        );
       },
     );
 
     test('preserves negative profit as-is without clamping', () {
-      final laba = ProfitCalculator.hitungLaba(
+      final labaSama = ProfitCalculator.hitungLaba(
         hargaModalSnapshot: 10000,
         hargaJualSnapshot: 10000,
         jumlah: 1,
         status: StatusPesanan.selesai,
       );
-      expect(laba, -1500);
+      expect(labaSama, -1500);
+
+      final ringkasanRugi = ProfitCalculator.hitungRingkasan(
+        hargaModalSnapshot: 20000,
+        hargaJualSnapshot: 15000,
+        jumlah: 2,
+        status: StatusPesanan.selesai,
+      );
+      expect(ringkasanRugi.totalJual, 30000);
+      expect(ringkasanRugi.totalModal, 40000);
+      expect(ringkasanRugi.biayaPlatform, 2500);
+      expect(ringkasanRugi.laba, -12500);
     });
 
     test('returns 0 profit when order status is Retur', () {

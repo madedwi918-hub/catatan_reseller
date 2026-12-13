@@ -37,6 +37,14 @@ class _PesananDetailPageState extends State<PesananDetailPage> {
     _loadDetail();
   }
 
+  @override
+  void didUpdateWidget(covariant PesananDetailPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.pesananId != widget.pesananId) {
+      _loadDetail();
+    }
+  }
+
   Future<void> _loadDetail() async {
     setState(() {
       _isLoading = true;
@@ -285,16 +293,19 @@ class _PesananDetailPageState extends State<PesananDetailPage> {
                   ),
                   const SizedBox(height: 10),
                   _DetailRow(
+                    key: const Key('detail_total_jual'),
                     label: 'Total Harga Jual',
                     value: RupiahFormatter.format(ringkasan.totalJual),
                   ),
                   const SizedBox(height: 6),
                   _DetailRow(
+                    key: const Key('detail_total_modal'),
                     label: 'Total Harga Modal',
                     value: RupiahFormatter.format(ringkasan.totalModal),
                   ),
                   const SizedBox(height: 6),
                   _DetailRow(
+                    key: const Key('detail_biaya_platform'),
                     label: 'Biaya Platform (5% + Rp1.000)',
                     value: RupiahFormatter.format(ringkasan.biayaPlatform),
                   ),
@@ -303,6 +314,7 @@ class _PesananDetailPageState extends State<PesananDetailPage> {
                     child: Divider(),
                   ),
                   _DetailRow(
+                    key: const Key('detail_laba_bersih'),
                     label: 'Laba Bersih',
                     value: RupiahFormatter.format(ringkasan.laba),
                     bold: true,
@@ -312,6 +324,23 @@ class _PesananDetailPageState extends State<PesananDetailPage> {
                               ? colorScheme.onSurfaceVariant
                               : AppTheme.successColor),
                   ),
+                  if (pesanan.status == StatusPesanan.retur) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Pesanan berstatus Retur: laba bersih dihitung Rp0 dan tidak masuk laporan bulanan.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ] else if (ringkasan.laba < 0) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Laba bernilai negatif (rugi) dan ditampilkan apa adanya.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.error,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -433,6 +462,7 @@ class StatusPesananBadge extends StatelessWidget {
 
 class _DetailRow extends StatelessWidget {
   const _DetailRow({
+    super.key,
     required this.label,
     required this.value,
     this.bold = false,

@@ -481,5 +481,118 @@ void main() {
         await tester.pumpAndSettle();
       },
     );
+
+    testWidgets(
+      'R1: displays exact breakdown for standard, rounding, and negative profit cases on PesananDetailPage',
+      (tester) async {
+        // Case 1: jual 1 x 100000, modal 70000 -> biaya 6000, laba 24000
+        final p1 = await produkDao.insert(
+          const Produk(
+            nama: 'Produk R1 Standar',
+            hargaModal: 70000,
+            hargaJual: 100000,
+            stok: 5,
+          ),
+        );
+        final o1 = await pesananDao.createPesanan(
+          produkId: p1,
+          jumlah: 1,
+          marketplace: 'Shopee',
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: PesananDetailPage(pesananId: o1, pesananDao: pesananDao),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('detail_total_jual')),
+            matching: find.text('Rp100.000'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('detail_total_modal')),
+            matching: find.text('Rp70.000'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('detail_biaya_platform')),
+            matching: find.text('Rp6.000'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('detail_laba_bersih')),
+            matching: find.text('Rp24.000'),
+          ),
+          findsOneWidget,
+        );
+
+        // Case 2: rounding & negative profit: jual 1 x 1010, modal 0 -> biaya 1051, laba -41
+        final p2 = await produkDao.insert(
+          const Produk(
+            nama: 'Produk R1 Pembulatan & Rugi',
+            hargaModal: 0,
+            hargaJual: 1010,
+            stok: 5,
+          ),
+        );
+        final o2 = await pesananDao.createPesanan(
+          produkId: p2,
+          jumlah: 1,
+          marketplace: 'Tokopedia',
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: PesananDetailPage(pesananId: o2, pesananDao: pesananDao),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('detail_total_jual')),
+            matching: find.text('Rp1.010'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('detail_total_modal')),
+            matching: find.text('Rp0'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('detail_biaya_platform')),
+            matching: find.text('Rp1.051'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('detail_laba_bersih')),
+            matching: find.text('-Rp41'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('Laba bernilai negatif (rugi)'),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }

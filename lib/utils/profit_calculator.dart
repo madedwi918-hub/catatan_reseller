@@ -36,32 +36,46 @@ class ProfitCalculator {
 
   /// Computes total selling price (`hargaJual * jumlah`).
   static int hitungTotalJual({required int hargaJual, required int jumlah}) {
+    if (hargaJual < 0) {
+      throw ArgumentError.value(hargaJual, 'hargaJual', 'Cannot be negative');
+    }
+    if (jumlah < 0) {
+      throw ArgumentError.value(jumlah, 'jumlah', 'Cannot be negative');
+    }
     return hargaJual * jumlah;
   }
 
   /// Computes total cost (`hargaModal * jumlah`).
   static int hitungTotalModal({required int hargaModal, required int jumlah}) {
+    if (hargaModal < 0) {
+      throw ArgumentError.value(hargaModal, 'hargaModal', 'Cannot be negative');
+    }
+    if (jumlah < 0) {
+      throw ArgumentError.value(jumlah, 'jumlah', 'Cannot be negative');
+    }
     return hargaModal * jumlah;
+  }
+
+  /// Computes 5% of [totalJual] rounded half-up to the nearest rupiah.
+  static int hitungBiayaPersen(int totalJual) {
+    if (totalJual < 0) {
+      throw ArgumentError.value(totalJual, 'totalJual', 'Cannot be negative');
+    }
+    return (totalJual * 5 + 50) ~/ 100;
   }
 
   /// Computes platform fee: 5% of [totalJual] rounded to nearest rupiah + Rp1.000.
   static int hitungBiayaPlatform(int totalJual) {
-    if (totalJual < 0) {
-      throw ArgumentError.value(totalJual, 'totalJual', 'Cannot be negative');
-    }
-    return (totalJual * 5 + 50) ~/ 100 + fixedPlatformFee;
+    return hitungBiayaPersen(totalJual) + fixedPlatformFee;
   }
 
-  /// Computes net profit (`totalJual - totalModal - biayaPlatform`), or `0` for `Retur`.
-  static int hitungLaba({
+  /// Computes full breakdown (`totalJual`, `totalModal`, `biayaPlatform`, `laba`).
+  static RingkasanLabaPesanan hitungRingkasan({
     required int hargaModalSnapshot,
     required int hargaJualSnapshot,
     required int jumlah,
     StatusPesanan status = StatusPesanan.selesai,
   }) {
-    if (status == StatusPesanan.retur) {
-      return 0;
-    }
     final totalJual = hitungTotalJual(
       hargaJual: hargaJualSnapshot,
       jumlah: jumlah,
@@ -71,21 +85,7 @@ class ProfitCalculator {
       jumlah: jumlah,
     );
     final biayaPlatform = hitungBiayaPlatform(totalJual);
-    return totalJual - totalModal - biayaPlatform;
-  }
-
-  /// Computes full profit breakdown for a [Pesanan].
-  static RingkasanLabaPesanan hitungUntukPesanan(Pesanan pesanan) {
-    final totalJual = hitungTotalJual(
-      hargaJual: pesanan.hargaJualSnapshot,
-      jumlah: pesanan.jumlah,
-    );
-    final totalModal = hitungTotalModal(
-      hargaModal: pesanan.hargaModalSnapshot,
-      jumlah: pesanan.jumlah,
-    );
-    final biayaPlatform = hitungBiayaPlatform(totalJual);
-    final laba = pesanan.status == StatusPesanan.retur
+    final laba = status == StatusPesanan.retur
         ? 0
         : totalJual - totalModal - biayaPlatform;
 
@@ -94,6 +94,31 @@ class ProfitCalculator {
       totalModal: totalModal,
       biayaPlatform: biayaPlatform,
       laba: laba,
+    );
+  }
+
+  /// Computes net profit (`totalJual - totalModal - biayaPlatform`), or `0` for `Retur`.
+  static int hitungLaba({
+    required int hargaModalSnapshot,
+    required int hargaJualSnapshot,
+    required int jumlah,
+    StatusPesanan status = StatusPesanan.selesai,
+  }) {
+    return hitungRingkasan(
+      hargaModalSnapshot: hargaModalSnapshot,
+      hargaJualSnapshot: hargaJualSnapshot,
+      jumlah: jumlah,
+      status: status,
+    ).laba;
+  }
+
+  /// Computes full profit breakdown for a [Pesanan].
+  static RingkasanLabaPesanan hitungUntukPesanan(Pesanan pesanan) {
+    return hitungRingkasan(
+      hargaModalSnapshot: pesanan.hargaModalSnapshot,
+      hargaJualSnapshot: pesanan.hargaJualSnapshot,
+      jumlah: pesanan.jumlah,
+      status: pesanan.status,
     );
   }
 }
