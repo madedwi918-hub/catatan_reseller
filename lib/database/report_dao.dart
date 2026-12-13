@@ -80,6 +80,25 @@ class RingkasanDashboard {
   final int jumlahPesananSelesaiBulanIni;
 }
 
+/// Single monthly profit data point derived from [ReportDao.getLaporanBulanan].
+class LabaBulananPoint {
+  const LabaBulananPoint({required this.bulan, required this.labaBersih});
+
+  final String bulan;
+  final int labaBersih;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is LabaBulananPoint &&
+        other.bulan == bulan &&
+        other.labaBersih == labaBersih;
+  }
+
+  @override
+  int get hashCode => Object.hash(bulan, labaBersih);
+}
+
 /// Data Access Object for monthly profit and product sales reports.
 class ReportDao {
   ReportDao({DatabaseHelper? databaseHelper})
@@ -211,5 +230,31 @@ class ReportDao {
       labaBulanIni: laporanBulanIni.labaBersih,
       jumlahPesananSelesaiBulanIni: laporanBulanIni.jumlahPesananSelesai,
     );
+  }
+
+  /// Returns chronological monthly net profit points ending at [anchorMonth]
+  /// using the exact same [getLaporanBulanan] aggregate (including 0 and negative values).
+  Future<List<LabaBulananPoint>> getTrenLabaBulanan({
+    required DateTime anchorMonth,
+    int jumlahBulan = 6,
+  }) async {
+    if (jumlahBulan <= 0) {
+      throw ArgumentError.value(
+        jumlahBulan,
+        'jumlahBulan',
+        'Jumlah bulan harus lebih dari 0',
+      );
+    }
+
+    final points = <LabaBulananPoint>[];
+    for (var offset = jumlahBulan - 1; offset >= 0; offset--) {
+      final monthDate = DateTime(anchorMonth.year, anchorMonth.month - offset);
+      final monthKey = DateFormatter.formatMonthKey(monthDate);
+      final laporan = await getLaporanBulanan(monthKey);
+      points.add(
+        LabaBulananPoint(bulan: monthKey, labaBersih: laporan.labaBersih),
+      );
+    }
+    return List.unmodifiable(points);
   }
 }

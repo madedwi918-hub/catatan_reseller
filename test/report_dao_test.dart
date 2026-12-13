@@ -253,5 +253,102 @@ void main() {
         expect(ranking.map((e) => e.totalUnitTerjual).toList(), [5, 3, 3]);
       },
     );
+
+    test(
+      'B1: getTrenLabaBulanan matches getLaporanBulanan across positive, zero, and negative months',
+      () async {
+        final pUntung = await produkDao.insert(
+          const Produk(
+            nama: 'Produk Untung',
+            hargaModal: 70000,
+            hargaJual: 100000,
+            stok: 10,
+          ),
+        );
+        final pRugi = await produkDao.insert(
+          const Produk(
+            nama: 'Produk Rugi',
+            hargaModal: 10000,
+            hargaJual: 10000,
+            stok: 10,
+          ),
+        );
+
+        // Dec 2026: +24000
+        final oDec = await pesananDao.createPesanan(
+          produkId: pUntung,
+          jumlah: 1,
+          marketplace: 'Shopee',
+          tanggalPesan: '2026-12-01',
+        );
+        await pesananDao.updateStatus(
+          pesananId: oDec,
+          statusBaru: StatusPesanan.dikirim,
+        );
+        await pesananDao.updateStatus(
+          pesananId: oDec,
+          statusBaru: StatusPesanan.selesai,
+          tanggalSelesai: '2026-12-05',
+        );
+
+        // Oct 2026: -1500 (negative profit)
+        final oOct = await pesananDao.createPesanan(
+          produkId: pRugi,
+          jumlah: 1,
+          marketplace: 'Tokopedia',
+          tanggalPesan: '2026-10-01',
+        );
+        await pesananDao.updateStatus(
+          pesananId: oOct,
+          statusBaru: StatusPesanan.dikirim,
+        );
+        await pesananDao.updateStatus(
+          pesananId: oOct,
+          statusBaru: StatusPesanan.selesai,
+          tanggalSelesai: '2026-10-03',
+        );
+
+        // Sep 2026: Selesai then Retur -> must be 0
+        final oSep = await pesananDao.createPesanan(
+          produkId: pUntung,
+          jumlah: 1,
+          marketplace: 'Lazada',
+          tanggalPesan: '2026-09-01',
+        );
+        await pesananDao.updateStatus(
+          pesananId: oSep,
+          statusBaru: StatusPesanan.dikirim,
+        );
+        await pesananDao.updateStatus(
+          pesananId: oSep,
+          statusBaru: StatusPesanan.selesai,
+          tanggalSelesai: '2026-09-02',
+        );
+        await pesananDao.updateStatus(
+          pesananId: oSep,
+          statusBaru: StatusPesanan.retur,
+        );
+
+        final trend = await reportDao.getTrenLabaBulanan(
+          anchorMonth: DateTime(2026, 12),
+          jumlahBulan: 6,
+        );
+
+        expect(trend, const [
+          LabaBulananPoint(bulan: '2026-07', labaBersih: 0),
+          LabaBulananPoint(bulan: '2026-08', labaBersih: 0),
+          LabaBulananPoint(bulan: '2026-09', labaBersih: 0),
+          LabaBulananPoint(bulan: '2026-10', labaBersih: -1500),
+          LabaBulananPoint(bulan: '2026-11', labaBersih: 0),
+          LabaBulananPoint(bulan: '2026-12', labaBersih: 24000),
+        ]);
+
+        // Cross-check every point against getLaporanBulanan directly.
+        for (final point in trend) {
+          final report = await reportDao.getLaporanBulanan(point.bulan);
+          expect(point.labaBersih, report.labaBersih);
+        }
+      },
+    );
   });
 }

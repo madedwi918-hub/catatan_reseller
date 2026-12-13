@@ -4,6 +4,7 @@ import '../database/report_dao.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_formatter.dart';
 import '../utils/rupiah_formatter.dart';
+import '../widgets/monthly_profit_chart.dart';
 import '../widgets/state_views.dart';
 
 /// Page displaying monthly net profit reports (`Selesai` orders only) and top-selling products.
@@ -43,6 +44,7 @@ class _LaporanPageState extends State<LaporanPage> {
   late DateTime _selectedMonth;
 
   LaporanBulanan? _laporan;
+  List<LabaBulananPoint> _trenLaba = const [];
   bool _isLoading = true;
   String? _errorMessage;
   int _requestVersion = 0;
@@ -80,10 +82,15 @@ class _LaporanPageState extends State<LaporanPage> {
 
     try {
       final result = await _reportDao.getLaporanBulanan(key);
+      final tren = await _reportDao.getTrenLabaBulanan(
+        anchorMonth: _selectedMonth,
+        jumlahBulan: 6,
+      );
       if (!mounted || currentVersion != _requestVersion) return;
 
       setState(() {
         _laporan = result;
+        _trenLaba = tren;
         _isLoading = false;
       });
     } catch (error) {
@@ -102,6 +109,18 @@ class _LaporanPageState extends State<LaporanPage> {
         _selectedMonth.year,
         _selectedMonth.month + deltaMonths,
       );
+    });
+    _loadLaporan();
+  }
+
+  void _selectMonthKey(String yearMonth) {
+    final parts = yearMonth.split('-');
+    if (parts.length != 2) return;
+    final year = int.tryParse(parts[0]);
+    final month = int.tryParse(parts[1]);
+    if (year == null || month == null) return;
+    setState(() {
+      _selectedMonth = DateTime(year, month);
     });
     _loadLaporan();
   }
@@ -184,116 +203,130 @@ class _LaporanPageState extends State<LaporanPage> {
 
     return RefreshIndicator(
       onRefresh: _loadLaporan,
-      child: ListView(
+      child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        children: [
-          Card(
-            key: const Key('laporan_ringkasan_card'),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Laba Bersih (Pesanan Selesai)',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    RupiahFormatter.format(laporan.labaBersih),
-                    key: const Key('laporan_laba_bersih_value'),
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: labaColor,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${laporan.jumlahPesananSelesai} pesanan selesai • ${laporan.totalUnitTerjual} unit terjual',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: Divider(),
-                  ),
-                  _ReportRow(
-                    label: 'Total Harga Jual',
-                    value: RupiahFormatter.format(laporan.totalJual),
-                  ),
-                  const SizedBox(height: 6),
-                  _ReportRow(
-                    label: 'Total Harga Modal',
-                    value: RupiahFormatter.format(laporan.totalModal),
-                  ),
-                  const SizedBox(height: 6),
-                  _ReportRow(
-                    label: 'Total Biaya Platform',
-                    value: RupiahFormatter.format(laporan.totalBiayaPlatform),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Produk Terlaris (Unit Terjual)',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 8),
-          if (laporan.produkTerlaris.isEmpty)
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Card(
+              key: const Key('laporan_ringkasan_card'),
               child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 28,
-                ),
+                padding: const EdgeInsets.all(16),
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    CircleAvatar(
-                      radius: 26,
-                      backgroundColor: colorScheme.primary.withValues(
-                        alpha: 0.12,
-                      ),
-                      child: Icon(
-                        Icons.bar_chart_outlined,
-                        color: colorScheme.primary,
+                    Text(
+                      'Laba Bersih (Pesanan Selesai)',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 4),
                     Text(
-                      'Belum ada penjualan selesai',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
+                      RupiahFormatter.format(laporan.labaBersih),
+                      key: const Key('laporan_laba_bersih_value'),
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: labaColor,
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 4),
                     Text(
-                      'Tidak ada pesanan berstatus Selesai pada bulan $_monthLabel.',
-                      textAlign: TextAlign.center,
+                      '${laporan.jumlahPesananSelesai} pesanan selesai • ${laporan.totalUnitTerjual} unit terjual',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                       ),
                     ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Divider(),
+                    ),
+                    _ReportRow(
+                      label: 'Total Harga Jual',
+                      value: RupiahFormatter.format(laporan.totalJual),
+                    ),
+                    const SizedBox(height: 6),
+                    _ReportRow(
+                      label: 'Total Harga Modal',
+                      value: RupiahFormatter.format(laporan.totalModal),
+                    ),
+                    const SizedBox(height: 6),
+                    _ReportRow(
+                      label: 'Total Biaya Platform',
+                      value: RupiahFormatter.format(laporan.totalBiayaPlatform),
+                    ),
                   ],
                 ),
               ),
-            )
-          else
-            for (var i = 0; i < laporan.produkTerlaris.length; i++) ...[
-              _ProdukTerlarisTile(rank: i + 1, item: laporan.produkTerlaris[i]),
-              if (i < laporan.produkTerlaris.length - 1)
-                const SizedBox(height: 8),
+            ),
+            if (_trenLaba.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              MonthlyProfitChart(
+                points: _trenLaba,
+                selectedMonthKey: _monthKey,
+                onSelectMonth: _selectMonthKey,
+              ),
             ],
-        ],
+            const SizedBox(height: 16),
+            Text(
+              'Produk Terlaris (Unit Terjual)',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            if (laporan.produkTerlaris.isEmpty)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 28,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CircleAvatar(
+                        radius: 26,
+                        backgroundColor: colorScheme.primary.withValues(
+                          alpha: 0.12,
+                        ),
+                        child: Icon(
+                          Icons.bar_chart_outlined,
+                          color: colorScheme.primary,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Belum ada penjualan selesai',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Tidak ada pesanan berstatus Selesai pada bulan $_monthLabel.',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else
+              for (var i = 0; i < laporan.produkTerlaris.length; i++) ...[
+                _ProdukTerlarisTile(
+                  rank: i + 1,
+                  item: laporan.produkTerlaris[i],
+                ),
+                if (i < laporan.produkTerlaris.length - 1)
+                  const SizedBox(height: 8),
+              ],
+          ],
+        ),
       ),
     );
   }

@@ -185,5 +185,85 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('4 unit'), findsOneWidget);
     });
+
+    testWidgets(
+      'B1: renders MonthlyProfitChart with positive, zero, and negative bars and allows tapping a bar',
+      (tester) async {
+        final pUntung = await produkDao.insert(
+          const Produk(
+            nama: 'Jaket Untung',
+            hargaModal: 70000,
+            hargaJual: 100000,
+            stok: 10,
+          ),
+        );
+        final pRugi = await produkDao.insert(
+          const Produk(
+            nama: 'Aksesoris Rugi',
+            hargaModal: 10000,
+            hargaJual: 10000,
+            stok: 10,
+          ),
+        );
+
+        // Dec 2026: +24000
+        final oDec = await pesananDao.createPesanan(
+          produkId: pUntung,
+          jumlah: 1,
+          marketplace: 'Shopee',
+          tanggalPesan: '2026-12-01',
+        );
+        await pesananDao.updateStatus(
+          pesananId: oDec,
+          statusBaru: StatusPesanan.dikirim,
+        );
+        await pesananDao.updateStatus(
+          pesananId: oDec,
+          statusBaru: StatusPesanan.selesai,
+          tanggalSelesai: '2026-12-05',
+        );
+
+        // Nov 2026: -1500
+        final oNov = await pesananDao.createPesanan(
+          produkId: pRugi,
+          jumlah: 1,
+          marketplace: 'Tokopedia',
+          tanggalPesan: '2026-11-01',
+        );
+        await pesananDao.updateStatus(
+          pesananId: oNov,
+          statusBaru: StatusPesanan.dikirim,
+        );
+        await pesananDao.updateStatus(
+          pesananId: oNov,
+          statusBaru: StatusPesanan.selesai,
+          tanggalSelesai: '2026-11-05',
+        );
+
+        await tester.pumpWidget(
+          _wrapPage(
+            LaporanPage(reportDao: reportDao, initialMonth: DateTime(2026, 12)),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('laporan_profit_chart')), findsOneWidget);
+        expect(find.byKey(const Key('chart_bar_2026-12')), findsOneWidget);
+        expect(find.byKey(const Key('chart_bar_2026-11')), findsOneWidget);
+        expect(find.byKey(const Key('chart_bar_2026-10')), findsOneWidget);
+
+        // Tap November bar -> switches selected month and displays -Rp1.500.
+        await tester.tap(find.byKey(const Key('chart_bar_2026-11')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('November 2026'), findsOneWidget);
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('laporan_laba_bersih_value')))
+              .data,
+          '-Rp1.500',
+        );
+      },
+    );
   });
 }
