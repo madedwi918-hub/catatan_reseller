@@ -72,7 +72,7 @@ class _MainNavigationPageState extends State<MainNavigationPage> {
           const DashboardPage(),
           ProdukPage(refreshSignal: _tabRefreshSignals[1]),
           PesananPage(refreshSignal: _tabRefreshSignals[2]),
-          const LaporanPage(),
+          LaporanPage(refreshSignal: _tabRefreshSignals[3]),
         ],
       ),
       bottomNavigationBar: NavigationBar(

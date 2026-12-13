@@ -1,0 +1,138 @@
+import 'package:sqflite/sqflite.dart';
+
+import '../models/pesanan.dart';
+import '../utils/profit_calculator.dart';
+import 'database_helper.dart';
+
+/// Top-selling product aggregate for a selected month based on completed units sold.
+class ProdukTerlaris {
+  const ProdukTerlaris({
+    required this.produkId,
+    required this.namaProduk,
+    required this.totalUnitTerjual,
+    required this.jumlahPesanan,
+  });
+
+  final int produkId;
+  final String namaProduk;
+  final int totalUnitTerjual;
+  final int jumlahPesanan;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is ProdukTerlaris &&
+        other.produkId == produkId &&
+        other.namaProduk == namaProduk &&
+        other.totalUnitTerjual == totalUnitTerjual &&
+        other.jumlahPesanan == jumlahPesanan;
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(produkId, namaProduk, totalUnitTerjual, jumlahPesanan);
+}
+
+/// Monthly profit and best-selling product summary based on `Selesai` orders.
+class LaporanBulanan {
+  const LaporanBulanan({
+    required this.bulan,
+    required this.jumlahPesananSelesai,
+    required this.totalUnitTerjual,
+    required this.totalJual,
+    required this.totalModal,
+    required this.totalBiayaPlatform,
+    required this.labaBersih,
+    required this.produkTerlaris,
+  });
+
+  final String bulan;
+  final int jumlahPesananSelesai;
+  final int totalUnitTerjual;
+  final int totalJual;
+  final int totalModal;
+  final int totalBiayaPlatform;
+  final int labaBersih;
+  final List<ProdukTerlaris> produkTerlaris;
+}
+
+/// Data Access Object for monthly profit and product sales reports.
+class ReportDao {
+  ReportDao({DatabaseHelper? databaseHelper})
+    : _databaseHelper = databaseHelper ?? DatabaseHelper.instance;
+
+  final DatabaseHelper _databaseHelper;
+
+  Future<Database> get _db => _databaseHelper.database;
+
+  /// Aggregates completed (`Selesai`) orders for [yearMonth] (`yyyy-MM`) by `tanggal_selesai`.
+  Future<LaporanBulanan> getLaporanBulanan(String yearMonth) async {
+    final db = await _db;
+    final rows = await db.query(
+      DatabaseHelper.tablePesanan,
+      where: 'status = ? AND tanggal_selesai LIKE ?',
+      whereArgs: [StatusPesanan.selesai.label, '$yearMonth%'],
+    );
+
+    var totalUnit = 0;
+    var totalJual = 0;
+    var totalModal = 0;
+    var totalBiaya = 0;
+    var labaBersih = 0;
+
+    for (final row in rows) {
+      final pesanan = Pesanan.fromMap(row);
+      final ringkasan = ProfitCalculator.hitungUntukPesanan(pesanan);
+      totalUnit += pesanan.jumlah;
+      totalJual += ringkasan.totalJual;
+      totalModal += ringkasan.totalModal;
+      totalBiaya += ringkasan.biayaPlatform;
+      labaBersih += ringkasan.laba;
+    }
+
+    final terlaris = await getProdukTerlaris(yearMonth);
+
+    return LaporanBulanan(
+      bulan: yearMonth,
+      jumlahPesananSelesai: rows.length,
+      totalUnitTerjual: totalUnit,
+      totalJual: totalJual,
+      totalModal: totalModal,
+      totalBiayaPlatform: totalBiaya,
+      labaBersih: labaBersih,
+      produkTerlaris: terlaris,
+    );
+  }
+
+  /// Ranks products by `SUM(jumlah)` of `Selesai` orders in [yearMonth],
+  /// sorted descending by units sold with product name ascending as tie-break.
+  Future<List<ProdukTerlaris>> getProdukTerlaris(String yearMonth) async {
+    final db = await _db;
+    final rows = await db.rawQuery(
+      '''
+      SELECT
+        p.produk_id,
+        pr.nama AS nama_produk,
+        SUM(p.jumlah) AS total_unit,
+        COUNT(p.id) AS jumlah_pesanan
+      FROM ${DatabaseHelper.tablePesanan} p
+      INNER JOIN ${DatabaseHelper.tableProduk} pr ON pr.id = p.produk_id
+      WHERE p.status = ? AND p.tanggal_selesai LIKE ?
+      GROUP BY p.produk_id, pr.nama
+      ORDER BY total_unit DESC, LOWER(pr.nama) ASC, pr.nama ASC
+      ''',
+      [StatusPesanan.selesai.label, '$yearMonth%'],
+    );
+
+    return rows
+        .map(
+          (row) => ProdukTerlaris(
+            produkId: (row['produk_id'] as num).toInt(),
+            namaProduk: row['nama_produk'] as String,
+            totalUnitTerjual: (row['total_unit'] as num).toInt(),
+            jumlahPesanan: (row['jumlah_pesanan'] as num).toInt(),
+          ),
+        )
+        .toList(growable: false);
+  }
+}

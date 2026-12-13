@@ -113,10 +113,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(LaporanPage), findsOneWidget);
-      expect(
-        find.textContaining('Laporan laba bersih bulanan'),
-        findsOneWidget,
-      );
+      expect(find.text('Belum ada penjualan selesai'), findsOneWidget);
     });
 
     testWidgets('applies consistent AppBar and Scaffold styling', (
