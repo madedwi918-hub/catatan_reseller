@@ -1,3 +1,4 @@
+import 'package:catatan_reseller/database/database_helper.dart';
 import 'package:catatan_reseller/main.dart';
 import 'package:catatan_reseller/pages/dashboard_page.dart';
 import 'package:catatan_reseller/pages/laporan_page.dart';
@@ -6,8 +7,24 @@ import 'package:catatan_reseller/pages/produk_page.dart';
 import 'package:catatan_reseller/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfiNoIsolate;
+  });
+
+  setUp(() async {
+    await DatabaseHelper.instance.resetForTest(
+      databasePath: inMemoryDatabasePath,
+    );
+  });
+
+  tearDown(() async {
+    await DatabaseHelper.instance.resetForTest();
+  });
+
   group('AppTheme', () {
     test('uses Material 3 and required color tokens', () {
       final theme = AppTheme.lightTheme;
@@ -24,10 +41,11 @@ void main() {
   });
 
   group('MainNavigationPage', () {
-    testWidgets('displays four tabs and switches placeholders cleanly', (
+    testWidgets('displays four tabs and switches views cleanly', (
       tester,
     ) async {
       await tester.pumpWidget(const CatatanResellerApp());
+      await tester.pumpAndSettle();
 
       expect(find.byType(NavigationBar), findsOneWidget);
       expect(find.byType(NavigationDestination), findsNWidgets(4));
@@ -57,7 +75,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(ProdukPage), findsOneWidget);
-      expect(find.textContaining('Daftar produk'), findsOneWidget);
+      expect(find.text('Belum ada produk'), findsOneWidget);
 
       // Switch to Pesanan tab.
       await tester.tap(
@@ -108,6 +126,7 @@ void main() {
       tester,
     ) async {
       await tester.pumpWidget(const CatatanResellerApp());
+      await tester.pumpAndSettle();
 
       final materialApp = tester.widget<MaterialApp>(find.byType(MaterialApp));
       expect(materialApp.theme?.useMaterial3, isTrue);
@@ -132,6 +151,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(const CatatanResellerApp());
+      await tester.pumpAndSettle();
 
       for (final label in ['Dashboard', 'Produk', 'Pesanan', 'Laporan']) {
         await tester.tap(
