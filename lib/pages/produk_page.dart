@@ -8,9 +8,10 @@ import 'produk_form_page.dart';
 
 /// Page displaying the searchable list of products with CRUD actions.
 class ProdukPage extends StatefulWidget {
-  const ProdukPage({super.key, this.dao});
+  const ProdukPage({super.key, this.dao, this.refreshSignal = 0});
 
   final ProdukDao? dao;
+  final int refreshSignal;
 
   @override
   State<ProdukPage> createState() => _ProdukPageState();
@@ -31,6 +32,14 @@ class _ProdukPageState extends State<ProdukPage> {
     super.initState();
     _dao = widget.dao ?? ProdukDao();
     _loadProduk();
+  }
+
+  @override
+  void didUpdateWidget(covariant ProdukPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshSignal != widget.refreshSignal) {
+      _loadProduk();
+    }
   }
 
   @override

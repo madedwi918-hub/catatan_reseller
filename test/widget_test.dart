@@ -94,10 +94,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(PesananPage), findsOneWidget);
-      expect(
-        find.textContaining('Pencatatan pesanan marketplace'),
-        findsOneWidget,
-      );
+      expect(find.text('Belum ada pesanan'), findsOneWidget);
 
       // Switch to Laporan tab.
       await tester.tap(

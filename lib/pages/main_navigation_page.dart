@@ -13,47 +13,42 @@ class MainNavigationPage extends StatefulWidget {
   State<MainNavigationPage> createState() => _MainNavigationPageState();
 }
 
-class _TabDestination {
-  const _TabDestination({
+class _TabMeta {
+  const _TabMeta({
     required this.label,
     required this.icon,
     required this.selectedIcon,
-    required this.page,
   });
 
   final String label;
   final IconData icon;
   final IconData selectedIcon;
-  final Widget page;
 }
 
 class _MainNavigationPageState extends State<MainNavigationPage> {
   int _selectedIndex = 0;
+  final List<int> _tabRefreshSignals = [0, 0, 0, 0];
 
-  static const List<_TabDestination> _tabs = [
-    _TabDestination(
+  static const List<_TabMeta> _tabs = [
+    _TabMeta(
       label: 'Dashboard',
       icon: Icons.dashboard_outlined,
       selectedIcon: Icons.dashboard,
-      page: DashboardPage(),
     ),
-    _TabDestination(
+    _TabMeta(
       label: 'Produk',
       icon: Icons.inventory_2_outlined,
       selectedIcon: Icons.inventory_2,
-      page: ProdukPage(),
     ),
-    _TabDestination(
+    _TabMeta(
       label: 'Pesanan',
       icon: Icons.receipt_long_outlined,
       selectedIcon: Icons.receipt_long,
-      page: PesananPage(),
     ),
-    _TabDestination(
+    _TabMeta(
       label: 'Laporan',
       icon: Icons.bar_chart_outlined,
       selectedIcon: Icons.bar_chart,
-      page: LaporanPage(),
     ),
   ];
 
@@ -61,6 +56,7 @@ class _MainNavigationPageState extends State<MainNavigationPage> {
     if (index == _selectedIndex) return;
     setState(() {
       _selectedIndex = index;
+      _tabRefreshSignals[index]++;
     });
   }
 
@@ -72,7 +68,12 @@ class _MainNavigationPageState extends State<MainNavigationPage> {
       appBar: AppBar(title: Text(currentTab.label)),
       body: IndexedStack(
         index: _selectedIndex,
-        children: _tabs.map((tab) => tab.page).toList(growable: false),
+        children: [
+          const DashboardPage(),
+          ProdukPage(refreshSignal: _tabRefreshSignals[1]),
+          PesananPage(refreshSignal: _tabRefreshSignals[2]),
+          const LaporanPage(),
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
