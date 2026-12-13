@@ -69,7 +69,10 @@ class _MainNavigationPageState extends State<MainNavigationPage> {
       body: IndexedStack(
         index: _selectedIndex,
         children: [
-          const DashboardPage(),
+          DashboardPage(
+            refreshSignal: _tabRefreshSignals[0],
+            onNavigateTab: _onDestinationSelected,
+          ),
           ProdukPage(refreshSignal: _tabRefreshSignals[1]),
           PesananPage(refreshSignal: _tabRefreshSignals[2]),
           LaporanPage(refreshSignal: _tabRefreshSignals[3]),

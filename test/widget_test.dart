@@ -59,7 +59,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(DashboardPage), findsOneWidget);
-      expect(find.textContaining('Ringkasan stok tersedia'), findsOneWidget);
+      expect(find.text('Laba Bersih Bulan Ini'), findsOneWidget);
 
       // Switch to Produk tab.
       await tester.tap(

@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../models/pesanan.dart';
+import '../utils/date_formatter.dart';
 import '../utils/profit_calculator.dart';
 import 'database_helper.dart';
 
@@ -54,6 +55,29 @@ class LaporanBulanan {
   final int totalBiayaPlatform;
   final int labaBersih;
   final List<ProdukTerlaris> produkTerlaris;
+}
+
+/// Real-time dashboard summary aggregated from `produk` and `pesanan` tables.
+class RingkasanDashboard {
+  const RingkasanDashboard({
+    required this.bulan,
+    required this.totalStokTersedia,
+    required this.jumlahProduk,
+    required this.pesananAktif,
+    required this.pesananDikemas,
+    required this.pesananDikirim,
+    required this.labaBulanIni,
+    required this.jumlahPesananSelesaiBulanIni,
+  });
+
+  final String bulan;
+  final int totalStokTersedia;
+  final int jumlahProduk;
+  final int pesananAktif;
+  final int pesananDikemas;
+  final int pesananDikirim;
+  final int labaBulanIni;
+  final int jumlahPesananSelesaiBulanIni;
 }
 
 /// Data Access Object for monthly profit and product sales reports.
@@ -134,5 +158,58 @@ class ReportDao {
           ),
         )
         .toList(growable: false);
+  }
+
+  /// Aggregates available stock, active orders (`Dikemas` + `Dikirim`), and current-month net profit.
+  Future<RingkasanDashboard> getRingkasanDashboard({String? yearMonth}) async {
+    final activeMonth = (yearMonth != null && yearMonth.trim().isNotEmpty)
+        ? yearMonth.trim()
+        : DateFormatter.formatMonthKey(DateTime.now());
+
+    final db = await _db;
+
+    final stokRows = await db.rawQuery('''
+      SELECT
+        COALESCE(SUM(stok), 0) AS total_stok,
+        COUNT(id) AS jumlah_produk
+      FROM ${DatabaseHelper.tableProduk}
+    ''');
+    final totalStok = (stokRows.first['total_stok'] as num).toInt();
+    final jumlahProduk = (stokRows.first['jumlah_produk'] as num).toInt();
+
+    final statusRows = await db.rawQuery(
+      '''
+      SELECT status, COUNT(id) AS jumlah
+      FROM ${DatabaseHelper.tablePesanan}
+      WHERE status IN (?, ?)
+      GROUP BY status
+      ''',
+      [StatusPesanan.dikemas.label, StatusPesanan.dikirim.label],
+    );
+
+    var dikemas = 0;
+    var dikirim = 0;
+    for (final row in statusRows) {
+      final status = row['status'] as String;
+      final count = (row['jumlah'] as num).toInt();
+      if (status == StatusPesanan.dikemas.label) {
+        dikemas = count;
+      } else if (status == StatusPesanan.dikirim.label) {
+        dikirim = count;
+      }
+    }
+
+    final laporanBulanIni = await getLaporanBulanan(activeMonth);
+
+    return RingkasanDashboard(
+      bulan: activeMonth,
+      totalStokTersedia: totalStok,
+      jumlahProduk: jumlahProduk,
+      pesananAktif: dikemas + dikirim,
+      pesananDikemas: dikemas,
+      pesananDikirim: dikirim,
+      labaBulanIni: laporanBulanIni.labaBersih,
+      jumlahPesananSelesaiBulanIni: laporanBulanIni.jumlahPesananSelesai,
+    );
   }
 }
