@@ -331,5 +331,92 @@ void main() {
       );
       expect(dikirim.map((e) => e.pesanan.id).toList(), [id2]);
     });
+
+    test(
+      'allows Retur from Dikemas and Dikirim restoring stock once each, and excludes returned Selesai order from monthly report',
+      () async {
+        final produkId = await produkDao.insert(
+          const Produk(
+            nama: 'Sweater Rajut',
+            hargaModal: 50000,
+            hargaJual: 100000,
+            stok: 10,
+          ),
+        );
+
+        // Order 1: Dikemas -> Retur (2 units)
+        final idDikemas = await pesananDao.createPesanan(
+          produkId: produkId,
+          jumlah: 2,
+          marketplace: 'Shopee',
+          tanggalPesan: '2026-12-01',
+        );
+        expect((await produkDao.getById(produkId))!.stok, 8);
+        await pesananDao.updateStatus(
+          pesananId: idDikemas,
+          statusBaru: StatusPesanan.retur,
+        );
+        expect((await produkDao.getById(produkId))!.stok, 10);
+        expect((await pesananDao.getDetailById(idDikemas))!.ringkasan.laba, 0);
+
+        // Order 2: Dikemas -> Dikirim -> Retur (3 units)
+        final idDikirim = await pesananDao.createPesanan(
+          produkId: produkId,
+          jumlah: 3,
+          marketplace: 'Tokopedia',
+          tanggalPesan: '2026-12-02',
+        );
+        expect((await produkDao.getById(produkId))!.stok, 7);
+        await pesananDao.updateStatus(
+          pesananId: idDikirim,
+          statusBaru: StatusPesanan.dikirim,
+        );
+        await pesananDao.updateStatus(
+          pesananId: idDikirim,
+          statusBaru: StatusPesanan.retur,
+        );
+        expect((await produkDao.getById(produkId))!.stok, 10);
+        expect((await pesananDao.getDetailById(idDikirim))!.ringkasan.laba, 0);
+
+        // Order 3: Dikemas -> Dikirim -> Selesai (3 units) -> included in 2026-12 report -> then Retur -> excluded.
+        final idSelesai = await pesananDao.createPesanan(
+          produkId: produkId,
+          jumlah: 3,
+          marketplace: 'Lazada',
+          tanggalPesan: '2026-12-03',
+        );
+        await pesananDao.updateStatus(
+          pesananId: idSelesai,
+          statusBaru: StatusPesanan.dikirim,
+        );
+        await pesananDao.updateStatus(
+          pesananId: idSelesai,
+          statusBaru: StatusPesanan.selesai,
+          tanggalSelesai: '2026-12-05',
+        );
+        expect((await produkDao.getById(produkId))!.stok, 7);
+
+        final db = await DatabaseHelper.instance.database;
+        final selesaiBeforeRetur = await db.query(
+          DatabaseHelper.tablePesanan,
+          where: 'status = ? AND tanggal_selesai LIKE ?',
+          whereArgs: ['Selesai', '2026-12%'],
+        );
+        expect(selesaiBeforeRetur, hasLength(1));
+
+        await pesananDao.updateStatus(
+          pesananId: idSelesai,
+          statusBaru: StatusPesanan.retur,
+        );
+        expect((await produkDao.getById(produkId))!.stok, 10);
+
+        final selesaiAfterRetur = await db.query(
+          DatabaseHelper.tablePesanan,
+          where: 'status = ? AND tanggal_selesai LIKE ?',
+          whereArgs: ['Selesai', '2026-12%'],
+        );
+        expect(selesaiAfterRetur, isEmpty);
+      },
+    );
   });
 }

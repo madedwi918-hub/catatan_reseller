@@ -14,9 +14,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 class _SlowPesananDao extends PesananDao {
-  _SlowPesananDao(this.onCreate);
+  _SlowPesananDao({this.onCreate, this.onUpdateStatus});
 
-  final Future<int> Function() onCreate;
+  final Future<int> Function()? onCreate;
+  final Future<void> Function()? onUpdateStatus;
 
   @override
   Future<int> createPesanan({
@@ -26,7 +27,30 @@ class _SlowPesananDao extends PesananDao {
     String? tanggalPesan,
     Future<void> Function(Transaction txn)? beforeInsertHook,
   }) {
-    return onCreate();
+    if (onCreate != null) return onCreate!();
+    return super.createPesanan(
+      produkId: produkId,
+      jumlah: jumlah,
+      marketplace: marketplace,
+      tanggalPesan: tanggalPesan,
+      beforeInsertHook: beforeInsertHook,
+    );
+  }
+
+  @override
+  Future<void> updateStatus({
+    required int pesananId,
+    required StatusPesanan statusBaru,
+    String? tanggalSelesai,
+    Future<void> Function(Transaction txn)? afterStatusUpdateHook,
+  }) {
+    if (onUpdateStatus != null) return onUpdateStatus!();
+    return super.updateStatus(
+      pesananId: pesananId,
+      statusBaru: statusBaru,
+      tanggalSelesai: tanggalSelesai,
+      afterStatusUpdateHook: afterStatusUpdateHook,
+    );
   }
 }
 
@@ -237,10 +261,12 @@ void main() {
 
       final completer = Completer<int>();
       var calls = 0;
-      final slowDao = _SlowPesananDao(() {
-        calls++;
-        return completer.future;
-      });
+      final slowDao = _SlowPesananDao(
+        onCreate: () {
+          calls++;
+          return completer.future;
+        },
+      );
 
       await tester.pumpWidget(
         MaterialApp(
@@ -309,6 +335,150 @@ void main() {
 
         expect(tester.takeException(), isNull);
         expect(find.text('Detail Pesanan'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'O3: transitions status with dialog, returns stock on Retur, and refreshes PesananPage filter',
+      (tester) async {
+        final produkId = await produkDao.insert(
+          const Produk(
+            nama: 'Kemeja Oxford',
+            hargaModal: 60000,
+            hargaJual: 100000,
+            stok: 5,
+          ),
+        );
+        await pesananDao.createPesanan(
+          produkId: produkId,
+          jumlah: 3,
+          marketplace: 'Shopee',
+          tanggalPesan: '2026-12-10',
+        );
+        expect((await produkDao.getById(produkId))!.stok, 2);
+
+        await tester.pumpWidget(
+          _wrapPage(PesananPage(pesananDao: pesananDao, produkDao: produkDao)),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Kemeja Oxford'));
+        await tester.pumpAndSettle();
+
+        // Cancel dialog -> status stays Dikemas.
+        await tester.ensureVisible(
+          find.byKey(const Key('status_action_dikirim')),
+        );
+        await tester.tap(find.byKey(const Key('status_action_dikirim')));
+        await tester.pumpAndSettle();
+        expect(find.text('Konfirmasi Ubah Status'), findsOneWidget);
+        await tester.tap(find.text('Batal'));
+        await tester.pumpAndSettle();
+        expect(find.text('Dikemas'), findsOneWidget);
+
+        // Confirm Dikemas -> Dikirim.
+        await tester.tap(find.byKey(const Key('status_action_dikirim')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Konfirmasi'));
+        await tester.pumpAndSettle();
+        expect(find.text('Dikirim'), findsOneWidget);
+
+        // Confirm Dikirim -> Selesai.
+        await tester.ensureVisible(
+          find.byKey(const Key('status_action_selesai')),
+        );
+        await tester.tap(find.byKey(const Key('status_action_selesai')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Konfirmasi'));
+        await tester.pumpAndSettle();
+        expect(find.text('Selesai'), findsOneWidget);
+
+        // Confirm Retur from Selesai -> stock returns to 5, laba Rp0, terminal state.
+        await tester.ensureVisible(
+          find.byKey(const Key('status_action_retur')),
+        );
+        await tester.tap(find.byKey(const Key('status_action_retur')));
+        await tester.pumpAndSettle();
+        expect(find.text('Konfirmasi Retur Pesanan'), findsOneWidget);
+        await tester.tap(find.text('Ya, Retur'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Retur'), findsOneWidget);
+        expect(find.text('Rp0'), findsOneWidget);
+        expect(find.byKey(const Key('status_action_retur')), findsNothing);
+        expect(
+          find.textContaining('Status Retur bersifat final'),
+          findsOneWidget,
+        );
+        expect((await produkDao.getById(produkId))!.stok, 5);
+
+        // Navigate back to PesananPage -> refreshes automatically.
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.widgetWithText(ChoiceChip, 'Selesai'));
+        await tester.pumpAndSettle();
+        expect(find.text('Kemeja Oxford'), findsNothing);
+
+        await tester.tap(find.widgetWithText(ChoiceChip, 'Retur'));
+        await tester.pumpAndSettle();
+        expect(find.text('Kemeja Oxford'), findsOneWidget);
+        expect(find.text('Rp0'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'O3: prevents double submit while updating status on PesananDetailPage',
+      (tester) async {
+        final produkId = await produkDao.insert(
+          const Produk(
+            nama: 'Dompet Kulit',
+            hargaModal: 40000,
+            hargaJual: 80000,
+            stok: 5,
+          ),
+        );
+        final pesananId = await pesananDao.createPesanan(
+          produkId: produkId,
+          jumlah: 1,
+          marketplace: 'Shopee',
+        );
+
+        final completer = Completer<void>();
+        var updateCalls = 0;
+        final slowDao = _SlowPesananDao(
+          onUpdateStatus: () {
+            updateCalls++;
+            return completer.future;
+          },
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: PesananDetailPage(pesananId: pesananId, pesananDao: slowDao),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final buttonFinder = find.byKey(const Key('status_action_dikirim'));
+        await tester.ensureVisible(buttonFinder);
+        await tester.tap(buttonFinder);
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Konfirmasi'));
+        await tester.pump();
+
+        expect(
+          tester.widget<ButtonStyleButton>(buttonFinder).onPressed,
+          isNull,
+        );
+        await tester.tap(buttonFinder, warnIfMissed: false);
+        await tester.pump();
+        expect(updateCalls, 1);
+
+        completer.complete();
+        await tester.pumpAndSettle();
       },
     );
   });

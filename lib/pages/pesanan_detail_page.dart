@@ -6,7 +6,8 @@ import '../theme/app_theme.dart';
 import '../utils/rupiah_formatter.dart';
 import '../widgets/state_views.dart';
 
-/// Detail page displaying an order's immutable price snapshots, platform fee, and profit.
+/// Detail page displaying an order's immutable price snapshots, platform fee,
+/// net profit, and allowed status transition actions with confirmation dialogs.
 class PesananDetailPage extends StatefulWidget {
   const PesananDetailPage({
     super.key,
@@ -26,6 +27,7 @@ class _PesananDetailPageState extends State<PesananDetailPage> {
 
   PesananDetail? _detail;
   bool _isLoading = true;
+  bool _isUpdatingStatus = false;
   String? _errorMessage;
 
   @override
@@ -54,6 +56,106 @@ class _PesananDetailPageState extends State<PesananDetailPage> {
         _isLoading = false;
         _errorMessage = 'Gagal memuat detail pesanan: $error';
       });
+    }
+  }
+
+  Future<void> _confirmAndUpdateStatus(
+    PesananDetail detail,
+    StatusPesanan targetStatus,
+  ) async {
+    if (_isUpdatingStatus) return;
+
+    final isRetur = targetStatus == StatusPesanan.retur;
+    final pesanan = detail.pesanan;
+
+    final String title = isRetur
+        ? 'Konfirmasi Retur Pesanan'
+        : 'Konfirmasi Ubah Status';
+    final String content = switch (targetStatus) {
+      StatusPesanan.dikirim =>
+        'Ubah status pesanan "${detail.namaProduk}" menjadi Dikirim?',
+      StatusPesanan.selesai =>
+        'Tandai pesanan "${detail.namaProduk}" sebagai Selesai? Pesanan ini akan masuk ke laporan laba bulan penyelesaian.',
+      StatusPesanan.retur =>
+        'Yakin melakukan Retur untuk ${pesanan.jumlah} unit "${detail.namaProduk}"? Stok akan dikembalikan satu kali dan laba menjadi Rp0.',
+      StatusPesanan.dikemas => '',
+    };
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        final colorScheme = Theme.of(dialogContext).colorScheme;
+        return AlertDialog(
+          title: Text(title),
+          content: Text(content),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              style: isRetur
+                  ? FilledButton.styleFrom(
+                      backgroundColor: colorScheme.error,
+                      foregroundColor: colorScheme.onError,
+                    )
+                  : null,
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(isRetur ? 'Ya, Retur' : 'Konfirmasi'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _isUpdatingStatus = true;
+    });
+
+    try {
+      await _pesananDao.updateStatus(
+        pesananId: widget.pesananId,
+        statusBaru: targetStatus,
+      );
+      if (!mounted) return;
+
+      await _loadDetail();
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isRetur
+                ? 'Pesanan diretur. Stok berhasil dikembalikan.'
+                : 'Status pesanan diubah menjadi ${targetStatus.label}.',
+          ),
+        ),
+      );
+    } on PesananException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.message),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+      await _loadDetail();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal memperbarui status pesanan: $error'),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isUpdatingStatus = false;
+        });
+      }
     }
   }
 
@@ -214,7 +316,84 @@ class _PesananDetailPageState extends State<PesananDetailPage> {
               ),
             ),
           ),
+          const SizedBox(height: 12),
+          _buildStatusActionsCard(context, detail),
         ],
+      ),
+    );
+  }
+
+  Widget _buildStatusActionsCard(BuildContext context, PesananDetail detail) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final nextStatuses = PesananDao.allowedNextStatuses(detail.pesanan.status);
+
+    return Card(
+      key: const Key('pesanan_status_actions_card'),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Ubah Status Pesanan',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 10),
+            if (nextStatuses.isEmpty)
+              Text(
+                'Status Retur bersifat final. Stok telah dikembalikan dan laba bernilai Rp0.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              )
+            else ...[
+              for (final status in nextStatuses) ...[
+                if (status == StatusPesanan.retur)
+                  OutlinedButton.icon(
+                    key: const Key('status_action_retur'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: colorScheme.error,
+                      side: BorderSide(color: colorScheme.error),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    onPressed: _isUpdatingStatus
+                        ? null
+                        : () => _confirmAndUpdateStatus(detail, status),
+                    icon: const Icon(Icons.assignment_return_outlined),
+                    label: Text(
+                      _isUpdatingStatus ? 'Memproses...' : 'Retur Pesanan',
+                    ),
+                  )
+                else
+                  FilledButton.icon(
+                    key: Key('status_action_${status.name}'),
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    onPressed: _isUpdatingStatus
+                        ? null
+                        : () => _confirmAndUpdateStatus(detail, status),
+                    icon: Icon(
+                      status == StatusPesanan.dikirim
+                          ? Icons.local_shipping_outlined
+                          : Icons.check_circle_outline,
+                    ),
+                    label: Text(
+                      _isUpdatingStatus
+                          ? 'Memproses...'
+                          : (status == StatusPesanan.dikirim
+                                ? 'Tandai Dikirim'
+                                : 'Tandai Selesai'),
+                    ),
+                  ),
+                if (status != nextStatuses.last) const SizedBox(height: 10),
+              ],
+            ],
+          ],
+        ),
       ),
     );
   }
