@@ -26,21 +26,6 @@ class DashboardPage extends StatefulWidget {
 }
 
 class _DashboardPageState extends State<DashboardPage> {
-  static const List<String> _monthNamesId = [
-    'Januari',
-    'Februari',
-    'Maret',
-    'April',
-    'Mei',
-    'Juni',
-    'Juli',
-    'Agustus',
-    'September',
-    'Oktober',
-    'November',
-    'Desember',
-  ];
-
   late final ReportDao _reportDao;
 
   RingkasanDashboard? _ringkasan;
@@ -68,10 +53,8 @@ class _DashboardPageState extends State<DashboardPage> {
     return DateTime(base.year, base.month);
   }
 
-  String get _monthLabel {
-    final date = _activeMonthDate;
-    return '${_monthNamesId[date.month - 1]} ${date.year}';
-  }
+  String get _monthLabel =>
+      DateFormatter.formatIndonesianMonthYear(_activeMonthDate);
 
   Future<void> _loadDashboard() async {
     final currentVersion = ++_requestVersion;

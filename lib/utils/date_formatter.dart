@@ -7,6 +7,21 @@ class DateFormatter {
   static final DateFormat _isoDateFormat = DateFormat('yyyy-MM-dd');
   static final DateFormat _monthKeyFormat = DateFormat('yyyy-MM');
 
+  static const List<String> _monthNamesId = [
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember',
+  ];
+
   /// Formats [date] in local `yyyy-MM-dd` format.
   static String formatIsoDate(DateTime date) {
     return _isoDateFormat.format(date);
@@ -20,5 +35,10 @@ class DateFormatter {
   /// Formats [date] into `yyyy-MM` month key.
   static String formatMonthKey(DateTime date) {
     return _monthKeyFormat.format(date);
+  }
+
+  /// Formats [date] as Indonesian month and year (e.g. `Desember 2026`).
+  static String formatIndonesianMonthYear(DateTime date) {
+    return '${_monthNamesId[date.month - 1]} ${date.year}';
   }
 }

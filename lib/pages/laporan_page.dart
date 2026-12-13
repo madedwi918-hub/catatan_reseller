@@ -25,21 +25,6 @@ class LaporanPage extends StatefulWidget {
 }
 
 class _LaporanPageState extends State<LaporanPage> {
-  static const List<String> _monthNamesId = [
-    'Januari',
-    'Februari',
-    'Maret',
-    'April',
-    'Mei',
-    'Juni',
-    'Juli',
-    'Agustus',
-    'September',
-    'Oktober',
-    'November',
-    'Desember',
-  ];
-
   late final ReportDao _reportDao;
   late DateTime _selectedMonth;
 
@@ -69,7 +54,7 @@ class _LaporanPageState extends State<LaporanPage> {
   String get _monthKey => DateFormatter.formatMonthKey(_selectedMonth);
 
   String get _monthLabel =>
-      '${_monthNamesId[_selectedMonth.month - 1]} ${_selectedMonth.year}';
+      DateFormatter.formatIndonesianMonthYear(_selectedMonth);
 
   Future<void> _loadLaporan() async {
     final currentVersion = ++_requestVersion;
