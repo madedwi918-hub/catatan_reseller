@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../database/produk_dao.dart';
@@ -135,7 +136,11 @@ class _ProdukFormContentState extends State<_ProdukFormContent> {
       }
 
       if (!mounted) return;
-      Navigator.of(context).pop(true);
+      if (GoRouter.maybeOf(context) != null) {
+        context.pop(true);
+      } else {
+        Navigator.of(context).pop(true);
+      }
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

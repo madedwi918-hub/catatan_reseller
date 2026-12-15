@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../database/pesanan_dao.dart';
@@ -6,6 +7,7 @@ import '../database/produk_dao.dart';
 import '../models/pesanan.dart';
 import '../providers/pesanan_provider.dart';
 import '../providers/produk_provider.dart';
+import '../router/app_router.dart';
 import '../services/pesanan_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/rupiah_formatter.dart';
@@ -76,32 +78,39 @@ class _PesananContentState extends State<_PesananContent> {
   }
 
   Future<void> _openCreateForm() async {
-    final pesananProvider = context.read<PesananProvider>();
-    final produkProvider = Provider.of<ProdukProvider?>(context, listen: false);
-
-    final created = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) {
-          if (produkProvider != null && widget.produkDao == null) {
-            return MultiProvider(
-              providers: [
-                ChangeNotifierProvider<PesananProvider>.value(
-                  value: pesananProvider,
-                ),
-                ChangeNotifierProvider<ProdukProvider>.value(
-                  value: produkProvider,
-                ),
-              ],
-              child: const PesananFormPage(),
+    final bool? created;
+    if (GoRouter.maybeOf(context) != null && widget.produkDao == null) {
+      created = await context.push<bool>(AppRoutes.pesananTambah);
+    } else {
+      final pesananProvider = context.read<PesananProvider>();
+      final produkProvider = Provider.of<ProdukProvider?>(
+        context,
+        listen: false,
+      );
+      created = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) {
+            if (produkProvider != null && widget.produkDao == null) {
+              return MultiProvider(
+                providers: [
+                  ChangeNotifierProvider<PesananProvider>.value(
+                    value: pesananProvider,
+                  ),
+                  ChangeNotifierProvider<ProdukProvider>.value(
+                    value: produkProvider,
+                  ),
+                ],
+                child: const PesananFormPage(),
+              );
+            }
+            return ChangeNotifierProvider<PesananProvider>.value(
+              value: pesananProvider,
+              child: PesananFormPage(produkDao: widget.produkDao),
             );
-          }
-          return ChangeNotifierProvider<PesananProvider>.value(
-            value: pesananProvider,
-            child: PesananFormPage(produkDao: widget.produkDao),
-          );
-        },
-      ),
-    );
+          },
+        ),
+      );
+    }
 
     if (created == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -113,6 +122,11 @@ class _PesananContentState extends State<_PesananContent> {
   Future<void> _openDetail(PesananDetail detail) async {
     final id = detail.pesanan.id;
     if (id == null) return;
+
+    if (GoRouter.maybeOf(context) != null) {
+      await context.push<bool>(AppRoutes.pesananDetail(id));
+      return;
+    }
 
     final pesananProvider = context.read<PesananProvider>();
     await Navigator.of(context).push<bool>(

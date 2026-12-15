@@ -35,14 +35,15 @@ Seluruh konstanta tarif dan aturan bisnis murni Dart (tanpa widget) dipusatkan d
 ## Struktur Folder
 
 - `lib/theme/` — `AppTheme` Material 3 terpusat (`#2563EB`, `#F8FAFC`, `#FFFFFF`, `#0F172A`)
-- `lib/models/` — Model `Produk` dan `Pesanan` (`toMap` / `fromMap`)
+- `lib/router/` — Konfigurasi navigasi `go_router` (`AppRouter`, `StatefulShellRoute.indexedStack` 4 tab + rute form & detail `/pesanan/:id`)
+- `lib/models/` — Model `Produk` dan `Pesanan` (`toMap` / `fromMap` & `toJson` / `fromJson`)
 - `lib/database/` — `DatabaseHelper` (singleton SQLite v1 + `PRAGMA foreign_keys = ON`), `ProdukDao`, `PesananDao`, `ReportDao`
 - `lib/services/` — Aturan bisnis murni Dart (`BusinessRules`) & layanan (`ProdukService`, `PesananService`, `ReportService`)
 - `lib/providers/` — State management berbasis `provider` (`ChangeNotifier`: `ProdukProvider`, `PesananProvider`, `LaporanProvider`, `DashboardProvider`) terpasang lewat `MultiProvider` di `lib/main.dart`
 - `lib/screens/` — `MainNavigationPage`, `DashboardPage`, `ProdukPage`, `ProdukFormPage`, `PesananPage`, `PesananFormPage`, `PesananDetailPage`, `LaporanPage`
 - `lib/widgets/` — `EmptyStateView`, `ErrorStateView`, `MonthlyProfitChart`
 - `lib/utils/` — `RupiahFormatter`, `DateFormatter`, `ProfitCalculator`
-- `test/` — Unit test & widget test menyeluruh (termasuk `test/business_rules_test.dart`)
+- `test/` — Unit test & widget test menyeluruh (termasuk `test/business_rules_test.dart` & `test/router_test.dart`)
 - `integration_test/` — Pengujian integrasi aplikasi penuh pada emulator/perangkat Android
 
 ## Cara Menjalankan

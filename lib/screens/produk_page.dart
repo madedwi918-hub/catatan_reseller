@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../database/produk_dao.dart';
 import '../models/produk.dart';
 import '../providers/produk_provider.dart';
+import '../router/app_router.dart';
 import '../services/produk_service.dart';
 import '../utils/rupiah_formatter.dart';
 import '../widgets/state_views.dart';
@@ -75,15 +77,23 @@ class _ProdukContentState extends State<_ProdukContent> {
   }
 
   Future<void> _openForm({Produk? produk}) async {
-    final provider = context.read<ProdukProvider>();
-    final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => ChangeNotifierProvider<ProdukProvider>.value(
-          value: provider,
-          child: ProdukFormPage(produk: produk),
+    final bool? saved;
+    if (GoRouter.maybeOf(context) != null) {
+      saved = await context.push<bool>(
+        produk == null ? AppRoutes.produkTambah : AppRoutes.produkEdit,
+        extra: produk,
+      );
+    } else {
+      final provider = context.read<ProdukProvider>();
+      saved = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => ChangeNotifierProvider<ProdukProvider>.value(
+            value: provider,
+            child: ProdukFormPage(produk: produk),
+          ),
         ),
-      ),
-    );
+      );
+    }
 
     if (saved == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

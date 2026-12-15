@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:catatan_reseller/models/pesanan.dart';
 import 'package:catatan_reseller/models/produk.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -67,6 +69,30 @@ void main() {
         }),
         throwsFormatException,
       );
+    });
+
+    test('round-trips toJson and fromJson (with and without id)', () {
+      const produkWithId = Produk(
+        id: 11,
+        nama: 'Celana Cargo',
+        hargaModal: 55000,
+        hargaJual: 99000,
+        stok: 9,
+      );
+      final encoded = jsonEncode(produkWithId.toJson());
+      final decoded = jsonDecode(encoded) as Map<String, dynamic>;
+      expect(Produk.fromJson(decoded), equals(produkWithId));
+
+      const produkNoId = Produk(
+        nama: 'Kaos Oblong',
+        hargaModal: 20000,
+        hargaJual: 45000,
+        stok: 20,
+      );
+      final encodedNoId = jsonEncode(produkNoId.toJson());
+      final decodedNoId = jsonDecode(encodedNoId) as Map<String, dynamic>;
+      expect(decodedNoId.containsKey('id'), isFalse);
+      expect(Produk.fromJson(decodedNoId), equals(produkNoId));
     });
   });
 
@@ -161,5 +187,76 @@ void main() {
         throwsFormatException,
       );
     });
+
+    test('round-trips toJson and fromJson including null tanggal_selesai', () {
+      const pesananWithNullDate = Pesanan(
+        id: 21,
+        produkId: 5,
+        jumlah: 2,
+        marketplace: 'Shopee',
+        hargaModalSnapshot: 30000,
+        hargaJualSnapshot: 50000,
+        tanggalPesan: '2026-12-15',
+        tanggalSelesai: null,
+        status: StatusPesanan.dikemas,
+      );
+
+      final encodedNull = jsonEncode(pesananWithNullDate.toJson());
+      final decodedNull = jsonDecode(encodedNull) as Map<String, dynamic>;
+      expect(decodedNull['tanggal_selesai'], isNull);
+      expect(Pesanan.fromJson(decodedNull), equals(pesananWithNullDate));
+
+      const pesananCompleted = Pesanan(
+        id: 22,
+        produkId: 5,
+        jumlah: 1,
+        marketplace: 'Tokopedia',
+        hargaModalSnapshot: 70000,
+        hargaJualSnapshot: 100000,
+        tanggalPesan: '2026-12-10',
+        tanggalSelesai: '2026-12-12',
+        status: StatusPesanan.selesai,
+      );
+      final encodedDone = jsonEncode(pesananCompleted.toJson());
+      final decodedDone = jsonDecode(encodedDone) as Map<String, dynamic>;
+      expect(Pesanan.fromJson(decodedDone), equals(pesananCompleted));
+    });
+
+    test(
+      'round-trips toJson and fromJson including null tanggal_selesai',
+      () {
+        const pesananWithNullDate = Pesanan(
+          id: 21,
+          produkId: 5,
+          jumlah: 2,
+          marketplace: 'Shopee',
+          hargaModalSnapshot: 30000,
+          hargaJualSnapshot: 50000,
+          tanggalPesan: '2026-12-15',
+          tanggalSelesai: null,
+          status: StatusPesanan.dikemas,
+        );
+
+        final encodedNull = jsonEncode(pesananWithNullDate.toJson());
+        final decodedNull = jsonDecode(encodedNull) as Map<String, dynamic>;
+        expect(decodedNull['tanggal_selesai'], isNull);
+        expect(Pesanan.fromJson(decodedNull), equals(pesananWithNullDate));
+
+        const pesananCompleted = Pesanan(
+          id: 22,
+          produkId: 5,
+          jumlah: 1,
+          marketplace: 'Tokopedia',
+          hargaModalSnapshot: 70000,
+          hargaJualSnapshot: 100000,
+          tanggalPesan: '2026-12-10',
+          tanggalSelesai: '2026-12-12',
+          status: StatusPesanan.selesai,
+        );
+        final encodedDone = jsonEncode(pesananCompleted.toJson());
+        final decodedDone = jsonDecode(encodedDone) as Map<String, dynamic>;
+        expect(Pesanan.fromJson(decodedDone), equals(pesananCompleted));
+      },
+    );
   });
 }

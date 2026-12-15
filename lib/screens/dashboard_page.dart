@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../database/report_dao.dart';
 import '../providers/dashboard_provider.dart';
+import '../router/app_router.dart';
 import '../services/report_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/rupiah_formatter.dart';
@@ -74,6 +76,16 @@ class _DashboardContentState extends State<_DashboardContent> {
     }
   }
 
+  VoidCallback? _navigateToTab(BuildContext context, int index) {
+    if (widget.onNavigateTab != null) {
+      return () => widget.onNavigateTab!(index);
+    }
+    if (GoRouter.maybeOf(context) != null) {
+      return () => context.go(AppRoutes.tabPaths[index]);
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<DashboardProvider>();
@@ -125,9 +137,7 @@ class _DashboardContentState extends State<_DashboardContent> {
             key: const Key('dashboard_laba_card'),
             child: InkWell(
               borderRadius: BorderRadius.circular(12),
-              onTap: widget.onNavigateTab == null
-                  ? null
-                  : () => widget.onNavigateTab!(3),
+              onTap: _navigateToTab(context, 3),
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -197,9 +207,7 @@ class _DashboardContentState extends State<_DashboardContent> {
             title: 'Stok Tersedia',
             value: '${data.totalStokTersedia} unit',
             subtitle: 'Dari ${data.jumlahProduk} produk terdaftar',
-            onTap: widget.onNavigateTab == null
-                ? null
-                : () => widget.onNavigateTab!(1),
+            onTap: _navigateToTab(context, 1),
           ),
           const SizedBox(height: 12),
           _SummaryMetricCard(
@@ -211,9 +219,7 @@ class _DashboardContentState extends State<_DashboardContent> {
             value: '${data.pesananAktif} pesanan',
             subtitle:
                 '${data.pesananDikemas} dikemas • ${data.pesananDikirim} dikirim',
-            onTap: widget.onNavigateTab == null
-                ? null
-                : () => widget.onNavigateTab!(2),
+            onTap: _navigateToTab(context, 2),
           ),
           if (isEmptyAll) ...[
             const SizedBox(height: 16),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../database/pesanan_dao.dart';
@@ -170,7 +171,11 @@ class _PesananFormContentState extends State<_PesananFormContent> {
       );
 
       if (!mounted) return;
-      Navigator.of(context).pop(true);
+      if (GoRouter.maybeOf(context) != null) {
+        context.pop(true);
+      } else {
+        Navigator.of(context).pop(true);
+      }
     } on PesananException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

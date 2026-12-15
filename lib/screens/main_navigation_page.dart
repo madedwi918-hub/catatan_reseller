@@ -1,32 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
-import 'dashboard_page.dart';
-import 'laporan_page.dart';
-import 'pesanan_page.dart';
-import 'produk_page.dart';
+/// Root scaffold hosting the four primary navigation tabs via [StatefulNavigationShell].
+class MainNavigationPage extends StatelessWidget {
+  const MainNavigationPage({super.key, required this.navigationShell});
 
-/// Root scaffold hosting the four primary navigation tabs.
-class MainNavigationPage extends StatefulWidget {
-  const MainNavigationPage({super.key});
-
-  @override
-  State<MainNavigationPage> createState() => _MainNavigationPageState();
-}
-
-class _TabMeta {
-  const _TabMeta({
-    required this.label,
-    required this.icon,
-    required this.selectedIcon,
-  });
-
-  final String label;
-  final IconData icon;
-  final IconData selectedIcon;
-}
-
-class _MainNavigationPageState extends State<MainNavigationPage> {
-  int _selectedIndex = 0;
+  final StatefulNavigationShell navigationShell;
 
   static const List<_TabMeta> _tabs = [
     _TabMeta(
@@ -52,29 +31,21 @@ class _MainNavigationPageState extends State<MainNavigationPage> {
   ];
 
   void _onDestinationSelected(int index) {
-    if (index == _selectedIndex) return;
-    setState(() {
-      _selectedIndex = index;
-    });
+    navigationShell.goBranch(
+      index,
+      initialLocation: index == navigationShell.currentIndex,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final currentTab = _tabs[_selectedIndex];
+    final currentTab = _tabs[navigationShell.currentIndex];
 
     return Scaffold(
       appBar: AppBar(title: Text(currentTab.label)),
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: [
-          DashboardPage(onNavigateTab: _onDestinationSelected),
-          const ProdukPage(),
-          const PesananPage(),
-          const LaporanPage(),
-        ],
-      ),
+      body: navigationShell,
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
+        selectedIndex: navigationShell.currentIndex,
         onDestinationSelected: _onDestinationSelected,
         destinations: _tabs
             .map(
@@ -88,4 +59,16 @@ class _MainNavigationPageState extends State<MainNavigationPage> {
       ),
     );
   }
+}
+
+class _TabMeta {
+  const _TabMeta({
+    required this.label,
+    required this.icon,
+    required this.selectedIcon,
+  });
+
+  final String label;
+  final IconData icon;
+  final IconData selectedIcon;
 }

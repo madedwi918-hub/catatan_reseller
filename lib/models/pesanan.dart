@@ -75,6 +75,11 @@ class Pesanan {
     );
   }
 
+  /// Creates a [Pesanan] instance from a JSON map.
+  factory Pesanan.fromJson(Map<String, dynamic> json) {
+    return Pesanan.fromMap(json);
+  }
+
   final int? id;
   final int produkId;
   final int jumlah;
@@ -98,6 +103,11 @@ class Pesanan {
       'tanggal_selesai': tanggalSelesai,
       'status': status.label,
     };
+  }
+
+  /// Converts this [Pesanan] into a JSON map matching the database schema.
+  Map<String, dynamic> toJson() {
+    return Map<String, dynamic>.from(toMap());
   }
 
   /// Returns a copy of this [Pesanan] with overridden fields.

@@ -36,6 +36,11 @@ class Produk {
     );
   }
 
+  /// Creates a [Produk] instance from a JSON map.
+  factory Produk.fromJson(Map<String, dynamic> json) {
+    return Produk.fromMap(json);
+  }
+
   final int? id;
   final String nama;
   final int hargaModal;
@@ -51,6 +56,11 @@ class Produk {
       'harga_jual': hargaJual,
       'stok': stok,
     };
+  }
+
+  /// Converts this [Produk] into a JSON map matching the database schema.
+  Map<String, dynamic> toJson() {
+    return Map<String, dynamic>.from(toMap());
   }
 
   /// Returns a copy of this [Produk] with overridden fields.
