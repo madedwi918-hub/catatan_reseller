@@ -5,7 +5,7 @@ import 'package:catatan_reseller/database/report_dao.dart';
 import 'package:catatan_reseller/main.dart';
 import 'package:catatan_reseller/models/pesanan.dart';
 import 'package:catatan_reseller/models/produk.dart';
-import 'package:catatan_reseller/pages/dashboard_page.dart';
+import 'package:catatan_reseller/screens/dashboard_page.dart';
 import 'package:catatan_reseller/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

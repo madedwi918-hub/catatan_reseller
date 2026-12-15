@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../database/pesanan_dao.dart';
 import '../models/pesanan.dart';
+import '../providers/pesanan_provider.dart';
+import '../services/business_rules.dart';
+import '../services/pesanan_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/rupiah_formatter.dart';
 import '../widgets/state_views.dart';
 
 /// Detail page displaying an order's immutable price snapshots, platform fee,
 /// net profit, and allowed status transition actions with confirmation dialogs.
-class PesananDetailPage extends StatefulWidget {
+class PesananDetailPage extends StatelessWidget {
   const PesananDetailPage({
     super.key,
     required this.pesananId,
@@ -19,26 +23,47 @@ class PesananDetailPage extends StatefulWidget {
   final PesananDao? pesananDao;
 
   @override
-  State<PesananDetailPage> createState() => _PesananDetailPageState();
+  Widget build(BuildContext context) {
+    final existingProvider = Provider.of<PesananProvider?>(
+      context,
+      listen: false,
+    );
+    final useExisting = existingProvider != null && pesananDao == null;
+
+    if (useExisting) {
+      return _PesananDetailContent(pesananId: pesananId);
+    }
+
+    return ChangeNotifierProvider<PesananProvider>(
+      create: (_) =>
+          PesananProvider(pesananService: PesananService(dao: pesananDao)),
+      child: _PesananDetailContent(pesananId: pesananId),
+    );
+  }
 }
 
-class _PesananDetailPageState extends State<PesananDetailPage> {
-  late final PesananDao _pesananDao;
+class _PesananDetailContent extends StatefulWidget {
+  const _PesananDetailContent({required this.pesananId});
 
+  final int pesananId;
+
+  @override
+  State<_PesananDetailContent> createState() => _PesananDetailContentState();
+}
+
+class _PesananDetailContentState extends State<_PesananDetailContent> {
   PesananDetail? _detail;
   bool _isLoading = true;
-  bool _isUpdatingStatus = false;
   String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
-    _pesananDao = widget.pesananDao ?? PesananDao();
     _loadDetail();
   }
 
   @override
-  void didUpdateWidget(covariant PesananDetailPage oldWidget) {
+  void didUpdateWidget(covariant _PesananDetailContent oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.pesananId != widget.pesananId) {
       _loadDetail();
@@ -52,7 +77,9 @@ class _PesananDetailPageState extends State<PesananDetailPage> {
     });
 
     try {
-      final detail = await _pesananDao.getDetailById(widget.pesananId);
+      final detail = await context.read<PesananProvider>().getDetailById(
+        widget.pesananId,
+      );
       if (!mounted) return;
       setState(() {
         _detail = detail;
@@ -71,7 +98,8 @@ class _PesananDetailPageState extends State<PesananDetailPage> {
     PesananDetail detail,
     StatusPesanan targetStatus,
   ) async {
-    if (_isUpdatingStatus) return;
+    final provider = context.read<PesananProvider>();
+    if (provider.isSubmitting) return;
 
     final isRetur = targetStatus == StatusPesanan.retur;
     final pesanan = detail.pesanan;
@@ -118,12 +146,8 @@ class _PesananDetailPageState extends State<PesananDetailPage> {
 
     if (confirmed != true || !mounted) return;
 
-    setState(() {
-      _isUpdatingStatus = true;
-    });
-
     try {
-      await _pesananDao.updateStatus(
+      await provider.updateStatus(
         pesananId: widget.pesananId,
         statusBaru: targetStatus,
       );
@@ -158,24 +182,22 @@ class _PesananDetailPageState extends State<PesananDetailPage> {
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isUpdatingStatus = false;
-        });
-      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final isUpdatingStatus = context.select<PesananProvider, bool>(
+      (provider) => provider.isSubmitting,
+    );
+
     return Scaffold(
       appBar: AppBar(title: const Text('Detail Pesanan')),
-      body: _buildBody(context),
+      body: _buildBody(context, isUpdatingStatus),
     );
   }
 
-  Widget _buildBody(BuildContext context) {
+  Widget _buildBody(BuildContext context, bool isUpdatingStatus) {
     if (_isLoading) {
       return const Center(
         child: Column(
@@ -206,6 +228,8 @@ class _PesananDetailPageState extends State<PesananDetailPage> {
     final ringkasan = detail.ringkasan;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final feeLabel =
+        'Biaya Platform (${BusinessRules.platformFeePercent}% + ${RupiahFormatter.format(BusinessRules.fixedPlatformFee)})';
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -306,7 +330,7 @@ class _PesananDetailPageState extends State<PesananDetailPage> {
                   const SizedBox(height: 6),
                   _DetailRow(
                     key: const Key('detail_biaya_platform'),
-                    label: 'Biaya Platform (5% + Rp1.000)',
+                    label: feeLabel,
                     value: RupiahFormatter.format(ringkasan.biayaPlatform),
                   ),
                   const Padding(
@@ -346,16 +370,22 @@ class _PesananDetailPageState extends State<PesananDetailPage> {
             ),
           ),
           const SizedBox(height: 12),
-          _buildStatusActionsCard(context, detail),
+          _buildStatusActionsCard(context, detail, isUpdatingStatus),
         ],
       ),
     );
   }
 
-  Widget _buildStatusActionsCard(BuildContext context, PesananDetail detail) {
+  Widget _buildStatusActionsCard(
+    BuildContext context,
+    PesananDetail detail,
+    bool isUpdatingStatus,
+  ) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final nextStatuses = PesananDao.allowedNextStatuses(detail.pesanan.status);
+    final nextStatuses = context.read<PesananProvider>().allowedNextStatuses(
+      detail.pesanan.status,
+    );
 
     return Card(
       key: const Key('pesanan_status_actions_card'),
@@ -388,12 +418,18 @@ class _PesananDetailPageState extends State<PesananDetailPage> {
                       side: BorderSide(color: colorScheme.error),
                       padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
-                    onPressed: _isUpdatingStatus
+                    onPressed: isUpdatingStatus
                         ? null
                         : () => _confirmAndUpdateStatus(detail, status),
-                    icon: const Icon(Icons.assignment_return_outlined),
+                    icon: isUpdatingStatus
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.assignment_return_outlined),
                     label: Text(
-                      _isUpdatingStatus ? 'Memproses...' : 'Retur Pesanan',
+                      isUpdatingStatus ? 'Memproses...' : 'Retur Pesanan',
                     ),
                   )
                 else
@@ -402,16 +438,25 @@ class _PesananDetailPageState extends State<PesananDetailPage> {
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
-                    onPressed: _isUpdatingStatus
+                    onPressed: isUpdatingStatus
                         ? null
                         : () => _confirmAndUpdateStatus(detail, status),
-                    icon: Icon(
-                      status == StatusPesanan.dikirim
-                          ? Icons.local_shipping_outlined
-                          : Icons.check_circle_outline,
-                    ),
+                    icon: isUpdatingStatus
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Icon(
+                            status == StatusPesanan.dikirim
+                                ? Icons.local_shipping_outlined
+                                : Icons.check_circle_outline,
+                          ),
                     label: Text(
-                      _isUpdatingStatus
+                      isUpdatingStatus
                           ? 'Memproses...'
                           : (status == StatusPesanan.dikirim
                                 ? 'Tandai Dikirim'

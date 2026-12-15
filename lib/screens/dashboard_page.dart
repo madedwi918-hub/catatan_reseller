@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../database/report_dao.dart';
+import '../providers/dashboard_provider.dart';
+import '../services/report_service.dart';
 import '../theme/app_theme.dart';
-import '../utils/date_formatter.dart';
 import '../utils/rupiah_formatter.dart';
 import '../widgets/state_views.dart';
 
 /// Dashboard tab showing real-time stock, active orders, and current-month net profit.
-class DashboardPage extends StatefulWidget {
+class DashboardPage extends StatelessWidget {
   const DashboardPage({
     super.key,
     this.reportDao,
@@ -22,72 +24,61 @@ class DashboardPage extends StatefulWidget {
   final ValueChanged<int>? onNavigateTab;
 
   @override
-  State<DashboardPage> createState() => _DashboardPageState();
+  Widget build(BuildContext context) {
+    final existingProvider = Provider.of<DashboardProvider?>(
+      context,
+      listen: false,
+    );
+    final useExisting =
+        existingProvider != null && reportDao == null && currentMonth == null;
+
+    if (useExisting) {
+      return _DashboardContent(
+        refreshSignal: refreshSignal,
+        onNavigateTab: onNavigateTab,
+      );
+    }
+
+    return ChangeNotifierProvider<DashboardProvider>(
+      create: (_) => DashboardProvider(
+        reportService: ReportService(dao: reportDao),
+        currentMonth: currentMonth,
+      )..loadDashboard(),
+      child: _DashboardContent(
+        refreshSignal: refreshSignal,
+        onNavigateTab: onNavigateTab,
+      ),
+    );
+  }
 }
 
-class _DashboardPageState extends State<DashboardPage> {
-  late final ReportDao _reportDao;
+class _DashboardContent extends StatefulWidget {
+  const _DashboardContent({required this.refreshSignal, this.onNavigateTab});
 
-  RingkasanDashboard? _ringkasan;
-  bool _isLoading = true;
-  String? _errorMessage;
-  int _requestVersion = 0;
+  final int refreshSignal;
+  final ValueChanged<int>? onNavigateTab;
 
   @override
-  void initState() {
-    super.initState();
-    _reportDao = widget.reportDao ?? ReportDao();
-    _loadDashboard();
-  }
+  State<_DashboardContent> createState() => _DashboardContentState();
+}
 
+class _DashboardContentState extends State<_DashboardContent> {
   @override
-  void didUpdateWidget(covariant DashboardPage oldWidget) {
+  void didUpdateWidget(covariant _DashboardContent oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.refreshSignal != widget.refreshSignal) {
-      _loadDashboard();
-    }
-  }
-
-  DateTime get _activeMonthDate {
-    final base = widget.currentMonth ?? DateTime.now();
-    return DateTime(base.year, base.month);
-  }
-
-  String get _monthLabel =>
-      DateFormatter.formatIndonesianMonthYear(_activeMonthDate);
-
-  Future<void> _loadDashboard() async {
-    final currentVersion = ++_requestVersion;
-    final monthKey = DateFormatter.formatMonthKey(_activeMonthDate);
-
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
-
-    try {
-      final result = await _reportDao.getRingkasanDashboard(
-        yearMonth: monthKey,
-      );
-      if (!mounted || currentVersion != _requestVersion) return;
-
-      setState(() {
-        _ringkasan = result;
-        _isLoading = false;
-      });
-    } catch (error) {
-      if (!mounted || currentVersion != _requestVersion) return;
-
-      setState(() {
-        _isLoading = false;
-        _errorMessage = 'Gagal memuat ringkasan dashboard: $error';
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        context.read<DashboardProvider>().loadDashboard();
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
+    final provider = context.watch<DashboardProvider>();
+
+    if (provider.isLoading) {
       return const Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -100,11 +91,14 @@ class _DashboardPageState extends State<DashboardPage> {
       );
     }
 
-    if (_errorMessage != null) {
-      return ErrorStateView(message: _errorMessage!, onRetry: _loadDashboard);
+    if (provider.error != null) {
+      return ErrorStateView(
+        message: provider.error!,
+        onRetry: () => context.read<DashboardProvider>().loadDashboard(),
+      );
     }
 
-    final data = _ringkasan;
+    final data = provider.ringkasan;
     if (data == null) {
       return const SizedBox.shrink();
     }
@@ -122,7 +116,7 @@ class _DashboardPageState extends State<DashboardPage> {
         data.jumlahPesananSelesaiBulanIni == 0;
 
     return RefreshIndicator(
-      onRefresh: _loadDashboard,
+      onRefresh: () => context.read<DashboardProvider>().loadDashboard(),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
@@ -163,7 +157,7 @@ class _DashboardPageState extends State<DashboardPage> {
                                 ),
                               ),
                               Text(
-                                _monthLabel,
+                                provider.monthLabel,
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: colorScheme.onSurfaceVariant,
                                 ),
@@ -184,7 +178,7 @@ class _DashboardPageState extends State<DashboardPage> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${data.jumlahPesananSelesaiBulanIni} pesanan selesai pada $_monthLabel',
+                      '${data.jumlahPesananSelesaiBulanIni} pesanan selesai pada ${provider.monthLabel}',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                       ),

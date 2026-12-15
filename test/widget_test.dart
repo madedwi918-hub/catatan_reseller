@@ -1,9 +1,9 @@
 import 'package:catatan_reseller/database/database_helper.dart';
 import 'package:catatan_reseller/main.dart';
-import 'package:catatan_reseller/pages/dashboard_page.dart';
-import 'package:catatan_reseller/pages/laporan_page.dart';
-import 'package:catatan_reseller/pages/pesanan_page.dart';
-import 'package:catatan_reseller/pages/produk_page.dart';
+import 'package:catatan_reseller/screens/dashboard_page.dart';
+import 'package:catatan_reseller/screens/laporan_page.dart';
+import 'package:catatan_reseller/screens/pesanan_page.dart';
+import 'package:catatan_reseller/screens/produk_page.dart';
 import 'package:catatan_reseller/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

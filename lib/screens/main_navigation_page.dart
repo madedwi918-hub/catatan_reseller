@@ -27,7 +27,6 @@ class _TabMeta {
 
 class _MainNavigationPageState extends State<MainNavigationPage> {
   int _selectedIndex = 0;
-  final List<int> _tabRefreshSignals = [0, 0, 0, 0];
 
   static const List<_TabMeta> _tabs = [
     _TabMeta(
@@ -56,7 +55,6 @@ class _MainNavigationPageState extends State<MainNavigationPage> {
     if (index == _selectedIndex) return;
     setState(() {
       _selectedIndex = index;
-      _tabRefreshSignals[index]++;
     });
   }
 
@@ -69,13 +67,10 @@ class _MainNavigationPageState extends State<MainNavigationPage> {
       body: IndexedStack(
         index: _selectedIndex,
         children: [
-          DashboardPage(
-            refreshSignal: _tabRefreshSignals[0],
-            onNavigateTab: _onDestinationSelected,
-          ),
-          ProdukPage(refreshSignal: _tabRefreshSignals[1]),
-          PesananPage(refreshSignal: _tabRefreshSignals[2]),
-          LaporanPage(refreshSignal: _tabRefreshSignals[3]),
+          DashboardPage(onNavigateTab: _onDestinationSelected),
+          const ProdukPage(),
+          const PesananPage(),
+          const LaporanPage(),
         ],
       ),
       bottomNavigationBar: NavigationBar(

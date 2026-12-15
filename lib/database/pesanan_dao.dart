@@ -2,8 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../models/pesanan.dart';
+import '../services/business_rules.dart';
 import '../utils/date_formatter.dart';
-import '../utils/profit_calculator.dart';
 import 'database_helper.dart';
 
 /// Base exception for order domain errors.
@@ -66,30 +66,12 @@ class PesananDao {
 
   /// Validates whether transitioning from [dari] to [ke] is allowed.
   static bool isValidTransition(StatusPesanan dari, StatusPesanan ke) {
-    return switch (dari) {
-      StatusPesanan.dikemas =>
-        ke == StatusPesanan.dikirim || ke == StatusPesanan.retur,
-      StatusPesanan.dikirim =>
-        ke == StatusPesanan.selesai || ke == StatusPesanan.retur,
-      StatusPesanan.selesai => ke == StatusPesanan.retur,
-      StatusPesanan.retur => false,
-    };
+    return BusinessRules.isValidStatusTransition(dari, ke);
   }
 
   /// Returns allowed next statuses for [current].
   static List<StatusPesanan> allowedNextStatuses(StatusPesanan current) {
-    return switch (current) {
-      StatusPesanan.dikemas => const [
-        StatusPesanan.dikirim,
-        StatusPesanan.retur,
-      ],
-      StatusPesanan.dikirim => const [
-        StatusPesanan.selesai,
-        StatusPesanan.retur,
-      ],
-      StatusPesanan.selesai => const [StatusPesanan.retur],
-      StatusPesanan.retur => const [],
-    };
+    return BusinessRules.allowedNextStatuses(current);
   }
 
   /// Creates a new order with status `Dikemas`, price snapshots, and atomic stock deduction.
@@ -300,7 +282,7 @@ class PesananDao {
 
   /// Computes fee and profit breakdown for [pesanan].
   RingkasanLabaPesanan hitungRingkasan(Pesanan pesanan) {
-    return ProfitCalculator.hitungUntukPesanan(pesanan);
+    return BusinessRules.hitungUntukPesanan(pesanan);
   }
 
   PesananDetail _mapDetail(Map<String, Object?> row) {
@@ -309,7 +291,7 @@ class PesananDao {
     return PesananDetail(
       pesanan: pesanan,
       namaProduk: namaProduk,
-      ringkasan: ProfitCalculator.hitungUntukPesanan(pesanan),
+      ringkasan: BusinessRules.hitungUntukPesanan(pesanan),
     );
   }
 }

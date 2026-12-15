@@ -1,44 +1,61 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../database/produk_dao.dart';
 import '../models/produk.dart';
+import '../providers/produk_provider.dart';
+import '../services/produk_service.dart';
 import '../utils/rupiah_formatter.dart';
 import '../widgets/state_views.dart';
 import 'produk_form_page.dart';
 
 /// Page displaying the searchable list of products with CRUD actions.
-class ProdukPage extends StatefulWidget {
+class ProdukPage extends StatelessWidget {
   const ProdukPage({super.key, this.dao, this.refreshSignal = 0});
 
   final ProdukDao? dao;
   final int refreshSignal;
 
   @override
-  State<ProdukPage> createState() => _ProdukPageState();
+  Widget build(BuildContext context) {
+    final existingProvider = Provider.of<ProdukProvider?>(
+      context,
+      listen: false,
+    );
+    final useExisting = existingProvider != null && dao == null;
+
+    if (useExisting) {
+      return _ProdukContent(refreshSignal: refreshSignal);
+    }
+
+    return ChangeNotifierProvider<ProdukProvider>(
+      create: (_) =>
+          ProdukProvider(produkService: ProdukService(dao: dao))..loadProduk(),
+      child: _ProdukContent(refreshSignal: refreshSignal),
+    );
+  }
 }
 
-class _ProdukPageState extends State<ProdukPage> {
-  late final ProdukDao _dao;
+class _ProdukContent extends StatefulWidget {
+  const _ProdukContent({required this.refreshSignal});
+
+  final int refreshSignal;
+
+  @override
+  State<_ProdukContent> createState() => _ProdukContentState();
+}
+
+class _ProdukContentState extends State<_ProdukContent> {
   final TextEditingController _searchController = TextEditingController();
 
-  List<Produk> _produkList = const [];
-  bool _isLoading = true;
-  bool _isDeleting = false;
-  String? _errorMessage;
-  int _requestVersion = 0;
-
   @override
-  void initState() {
-    super.initState();
-    _dao = widget.dao ?? ProdukDao();
-    _loadProduk();
-  }
-
-  @override
-  void didUpdateWidget(covariant ProdukPage oldWidget) {
+  void didUpdateWidget(covariant _ProdukContent oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.refreshSignal != widget.refreshSignal) {
-      _loadProduk();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        context.read<ProdukProvider>().loadProduk();
+      });
     }
   }
 
@@ -48,52 +65,27 @@ class _ProdukPageState extends State<ProdukPage> {
     super.dispose();
   }
 
-  Future<void> _loadProduk({String? query}) async {
-    final activeQuery = query ?? _searchController.text;
-    final currentVersion = ++_requestVersion;
-
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
-
-    try {
-      final results = await _dao.getAll(query: activeQuery);
-      if (!mounted || currentVersion != _requestVersion) return;
-
-      setState(() {
-        _produkList = results;
-        _isLoading = false;
-      });
-    } catch (error) {
-      if (!mounted || currentVersion != _requestVersion) return;
-
-      setState(() {
-        _isLoading = false;
-        _errorMessage = 'Gagal memuat data produk: $error';
-      });
-    }
-  }
-
   void _onSearchChanged(String value) {
-    _loadProduk(query: value);
+    context.read<ProdukProvider>().search(value);
   }
 
   void _clearSearch() {
     _searchController.clear();
-    _loadProduk(query: '');
+    context.read<ProdukProvider>().clearSearch();
   }
 
   Future<void> _openForm({Produk? produk}) async {
+    final provider = context.read<ProdukProvider>();
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => ProdukFormPage(produk: produk, dao: _dao),
+        builder: (_) => ChangeNotifierProvider<ProdukProvider>.value(
+          value: provider,
+          child: ProdukFormPage(produk: produk),
+        ),
       ),
     );
 
     if (saved == true && mounted) {
-      await _loadProduk();
-      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -108,7 +100,8 @@ class _ProdukPageState extends State<ProdukPage> {
 
   Future<void> _confirmAndDelete(Produk produk) async {
     final id = produk.id;
-    if (id == null || _isDeleting) return;
+    final provider = context.read<ProdukProvider>();
+    if (id == null || provider.isDeleting) return;
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -137,14 +130,8 @@ class _ProdukPageState extends State<ProdukPage> {
 
     if (confirmed != true || !mounted) return;
 
-    setState(() {
-      _isDeleting = true;
-    });
-
     try {
-      await _dao.delete(id);
-      if (!mounted) return;
-      await _loadProduk();
+      await provider.deleteProduk(id);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Produk "${produk.nama}" berhasil dihapus.')),
@@ -165,17 +152,12 @@ class _ProdukPageState extends State<ProdukPage> {
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isDeleting = false;
-        });
-      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final provider = context.watch<ProdukProvider>();
     final query = _searchController.text.trim();
 
     return Stack(
@@ -201,7 +183,7 @@ class _ProdukPageState extends State<ProdukPage> {
                 ),
               ),
             ),
-            Expanded(child: _buildBody(query)),
+            Expanded(child: _buildBody(provider, query)),
           ],
         ),
         Positioned(
@@ -219,8 +201,8 @@ class _ProdukPageState extends State<ProdukPage> {
     );
   }
 
-  Widget _buildBody(String query) {
-    if (_isLoading) {
+  Widget _buildBody(ProdukProvider provider, String query) {
+    if (provider.isLoading) {
       return const Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -233,14 +215,14 @@ class _ProdukPageState extends State<ProdukPage> {
       );
     }
 
-    if (_errorMessage != null) {
+    if (provider.error != null) {
       return ErrorStateView(
-        message: _errorMessage!,
-        onRetry: () => _loadProduk(),
+        message: provider.error!,
+        onRetry: () => context.read<ProdukProvider>().loadProduk(),
       );
     }
 
-    if (_produkList.isEmpty) {
+    if (provider.items.isEmpty) {
       if (query.isNotEmpty) {
         return EmptyStateView(
           icon: Icons.search_off_outlined,
@@ -260,17 +242,19 @@ class _ProdukPageState extends State<ProdukPage> {
     }
 
     return RefreshIndicator(
-      onRefresh: () => _loadProduk(),
+      onRefresh: () => context.read<ProdukProvider>().loadProduk(),
       child: ListView.separated(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
-        itemCount: _produkList.length,
+        itemCount: provider.items.length,
         separatorBuilder: (_, _) => const SizedBox(height: 10),
         itemBuilder: (context, index) {
-          final produk = _produkList[index];
+          final produk = provider.items[index];
           return _ProdukCard(
             produk: produk,
             onEdit: () => _openForm(produk: produk),
-            onDelete: _isDeleting ? null : () => _confirmAndDelete(produk),
+            onDelete: provider.isDeleting
+                ? null
+                : () => _confirmAndDelete(produk),
           );
         },
       ),

@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../database/produk_dao.dart';
 import '../models/produk.dart';
+import '../providers/produk_provider.dart';
+import '../services/produk_service.dart';
 
 /// Form page for creating a new [Produk] or editing an existing one.
-class ProdukFormPage extends StatefulWidget {
+class ProdukFormPage extends StatelessWidget {
   const ProdukFormPage({super.key, this.produk, this.dao});
 
   final Produk? produk;
@@ -13,23 +16,45 @@ class ProdukFormPage extends StatefulWidget {
   bool get isEditMode => produk != null;
 
   @override
-  State<ProdukFormPage> createState() => _ProdukFormPageState();
+  Widget build(BuildContext context) {
+    final existingProvider = Provider.of<ProdukProvider?>(
+      context,
+      listen: false,
+    );
+    final useExisting = existingProvider != null && dao == null;
+
+    if (useExisting) {
+      return _ProdukFormContent(produk: produk);
+    }
+
+    return ChangeNotifierProvider<ProdukProvider>(
+      create: (_) => ProdukProvider(produkService: ProdukService(dao: dao)),
+      child: _ProdukFormContent(produk: produk),
+    );
+  }
 }
 
-class _ProdukFormPageState extends State<ProdukFormPage> {
+class _ProdukFormContent extends StatefulWidget {
+  const _ProdukFormContent({this.produk});
+
+  final Produk? produk;
+
+  bool get isEditMode => produk != null;
+
+  @override
+  State<_ProdukFormContent> createState() => _ProdukFormContentState();
+}
+
+class _ProdukFormContentState extends State<_ProdukFormContent> {
   final _formKey = GlobalKey<FormState>();
-  late final ProdukDao _dao;
   late final TextEditingController _namaController;
   late final TextEditingController _hargaModalController;
   late final TextEditingController _hargaJualController;
   late final TextEditingController _stokController;
 
-  bool _isSaving = false;
-
   @override
   void initState() {
     super.initState();
-    _dao = widget.dao ?? ProdukDao();
     final existing = widget.produk;
     _namaController = TextEditingController(text: existing?.nama ?? '');
     _hargaModalController = TextEditingController(
@@ -90,12 +115,9 @@ class _ProdukFormPageState extends State<ProdukFormPage> {
   }
 
   Future<void> _submit() async {
-    if (_isSaving) return;
+    final provider = context.read<ProdukProvider>();
+    if (provider.isSubmitting) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
-
-    setState(() {
-      _isSaving = true;
-    });
 
     try {
       final produk = Produk(
@@ -107,18 +129,15 @@ class _ProdukFormPageState extends State<ProdukFormPage> {
       );
 
       if (widget.isEditMode) {
-        await _dao.update(produk);
+        await provider.updateProduk(produk);
       } else {
-        await _dao.insert(produk);
+        await provider.addProduk(produk);
       }
 
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } catch (error) {
       if (!mounted) return;
-      setState(() {
-        _isSaving = false;
-      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Gagal menyimpan produk: $error'),
@@ -130,6 +149,9 @@ class _ProdukFormPageState extends State<ProdukFormPage> {
 
   @override
   Widget build(BuildContext context) {
+    final isSaving = context.select<ProdukProvider, bool>(
+      (provider) => provider.isSubmitting,
+    );
     final title = widget.isEditMode ? 'Edit Produk' : 'Tambah Produk';
     final submitLabel = widget.isEditMode
         ? 'Simpan Perubahan'
@@ -150,7 +172,7 @@ class _ProdukFormPageState extends State<ProdukFormPage> {
                   TextFormField(
                     key: const Key('produk_nama_field'),
                     controller: _namaController,
-                    enabled: !_isSaving,
+                    enabled: !isSaving,
                     textInputAction: TextInputAction.next,
                     decoration: const InputDecoration(
                       labelText: 'Nama Produk',
@@ -162,7 +184,7 @@ class _ProdukFormPageState extends State<ProdukFormPage> {
                   TextFormField(
                     key: const Key('produk_harga_modal_field'),
                     controller: _hargaModalController,
-                    enabled: !_isSaving,
+                    enabled: !isSaving,
                     keyboardType: TextInputType.number,
                     textInputAction: TextInputAction.next,
                     decoration: const InputDecoration(
@@ -178,7 +200,7 @@ class _ProdukFormPageState extends State<ProdukFormPage> {
                   TextFormField(
                     key: const Key('produk_harga_jual_field'),
                     controller: _hargaJualController,
-                    enabled: !_isSaving,
+                    enabled: !isSaving,
                     keyboardType: TextInputType.number,
                     textInputAction: TextInputAction.next,
                     decoration: const InputDecoration(
@@ -192,7 +214,7 @@ class _ProdukFormPageState extends State<ProdukFormPage> {
                   TextFormField(
                     key: const Key('produk_stok_field'),
                     controller: _stokController,
-                    enabled: !_isSaving,
+                    enabled: !isSaving,
                     keyboardType: TextInputType.number,
                     textInputAction: TextInputAction.done,
                     onFieldSubmitted: (_) => _submit(),
@@ -206,10 +228,10 @@ class _ProdukFormPageState extends State<ProdukFormPage> {
                   const SizedBox(height: 20),
                   FilledButton(
                     key: const Key('produk_submit_button'),
-                    onPressed: _isSaving ? null : _submit,
+                    onPressed: isSaving ? null : _submit,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: _isSaving
+                      child: isSaving
                           ? const Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               mainAxisSize: MainAxisSize.min,

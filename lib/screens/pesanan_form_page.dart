@@ -1,25 +1,55 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../database/pesanan_dao.dart';
 import '../database/produk_dao.dart';
 import '../models/produk.dart';
-import '../utils/profit_calculator.dart';
+import '../providers/pesanan_provider.dart';
+import '../services/business_rules.dart';
+import '../services/pesanan_service.dart';
+import '../services/produk_service.dart';
 import '../utils/rupiah_formatter.dart';
 import '../widgets/state_views.dart';
 
 /// Form page for recording a new order with product selection, stock validation,
 /// marketplace input, and real-time platform fee and profit estimation.
-class PesananFormPage extends StatefulWidget {
+class PesananFormPage extends StatelessWidget {
   const PesananFormPage({super.key, this.produkDao, this.pesananDao});
 
   final ProdukDao? produkDao;
   final PesananDao? pesananDao;
 
   @override
-  State<PesananFormPage> createState() => _PesananFormPageState();
+  Widget build(BuildContext context) {
+    final existingPesananProvider = Provider.of<PesananProvider?>(
+      context,
+      listen: false,
+    );
+    final useExistingPesanan =
+        existingPesananProvider != null && pesananDao == null;
+
+    if (useExistingPesanan) {
+      return _PesananFormContent(produkService: ProdukService(dao: produkDao));
+    }
+
+    return ChangeNotifierProvider<PesananProvider>(
+      create: (_) =>
+          PesananProvider(pesananService: PesananService(dao: pesananDao)),
+      child: _PesananFormContent(produkService: ProdukService(dao: produkDao)),
+    );
+  }
 }
 
-class _PesananFormPageState extends State<PesananFormPage> {
+class _PesananFormContent extends StatefulWidget {
+  const _PesananFormContent({required this.produkService});
+
+  final ProdukService produkService;
+
+  @override
+  State<_PesananFormContent> createState() => _PesananFormContentState();
+}
+
+class _PesananFormContentState extends State<_PesananFormContent> {
   static const List<String> _marketplacePresets = [
     'Shopee',
     'Tokopedia',
@@ -31,20 +61,14 @@ class _PesananFormPageState extends State<PesananFormPage> {
   final _jumlahController = TextEditingController(text: '1');
   final _marketplaceController = TextEditingController();
 
-  late final ProdukDao _produkDao;
-  late final PesananDao _pesananDao;
-
   List<Produk> _produkList = const [];
   int? _selectedProdukId;
   bool _isLoadingProduk = true;
-  bool _isSaving = false;
   String? _loadError;
 
   @override
   void initState() {
     super.initState();
-    _produkDao = widget.produkDao ?? ProdukDao();
-    _pesananDao = widget.pesananDao ?? PesananDao();
     _loadProduk();
   }
 
@@ -71,7 +95,7 @@ class _PesananFormPageState extends State<PesananFormPage> {
     });
 
     try {
-      final list = await _produkDao.getAll();
+      final list = await widget.produkService.getAll();
       if (!mounted) return;
       setState(() {
         _produkList = list;
@@ -131,18 +155,15 @@ class _PesananFormPageState extends State<PesananFormPage> {
   }
 
   Future<void> _submit() async {
-    if (_isSaving) return;
+    final provider = context.read<PesananProvider>();
+    if (provider.isSubmitting) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     final produkId = _selectedProdukId;
     if (produkId == null) return;
 
-    setState(() {
-      _isSaving = true;
-    });
-
     try {
-      await _pesananDao.createPesanan(
+      await provider.createPesanan(
         produkId: produkId,
         jumlah: int.parse(_jumlahController.text.trim()),
         marketplace: _marketplaceController.text.trim(),
@@ -152,9 +173,6 @@ class _PesananFormPageState extends State<PesananFormPage> {
       Navigator.of(context).pop(true);
     } on PesananException catch (error) {
       if (!mounted) return;
-      setState(() {
-        _isSaving = false;
-      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(error.message),
@@ -164,9 +182,6 @@ class _PesananFormPageState extends State<PesananFormPage> {
       await _loadProduk();
     } catch (error) {
       if (!mounted) return;
-      setState(() {
-        _isSaving = false;
-      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Gagal mencatat pesanan: $error'),
@@ -178,13 +193,17 @@ class _PesananFormPageState extends State<PesananFormPage> {
 
   @override
   Widget build(BuildContext context) {
+    final isSaving = context.select<PesananProvider, bool>(
+      (provider) => provider.isSubmitting,
+    );
+
     return Scaffold(
       appBar: AppBar(title: const Text('Catat Pesanan')),
-      body: _buildBody(context),
+      body: _buildBody(context, isSaving),
     );
   }
 
-  Widget _buildBody(BuildContext context) {
+  Widget _buildBody(BuildContext context, bool isSaving) {
     if (_isLoadingProduk) {
       return const Center(
         child: Column(
@@ -243,7 +262,7 @@ class _PesananFormPageState extends State<PesananFormPage> {
                             ),
                           )
                           .toList(growable: false),
-                      onChanged: _isSaving
+                      onChanged: isSaving
                           ? null
                           : (value) {
                               setState(() {
@@ -256,7 +275,7 @@ class _PesananFormPageState extends State<PesananFormPage> {
                     TextFormField(
                       key: const Key('pesanan_jumlah_field'),
                       controller: _jumlahController,
-                      enabled: !_isSaving,
+                      enabled: !isSaving,
                       keyboardType: TextInputType.number,
                       textInputAction: TextInputAction.next,
                       onChanged: (_) => setState(() {}),
@@ -273,7 +292,7 @@ class _PesananFormPageState extends State<PesananFormPage> {
                     TextFormField(
                       key: const Key('pesanan_marketplace_field'),
                       controller: _marketplaceController,
-                      enabled: !_isSaving,
+                      enabled: !isSaving,
                       textInputAction: TextInputAction.done,
                       onChanged: (_) => setState(() {}),
                       decoration: const InputDecoration(
@@ -292,7 +311,7 @@ class _PesananFormPageState extends State<PesananFormPage> {
                               label: Text(name),
                               selected:
                                   _marketplaceController.text.trim() == name,
-                              onSelected: _isSaving
+                              onSelected: isSaving
                                   ? null
                                   : (_) {
                                       setState(() {
@@ -313,10 +332,10 @@ class _PesananFormPageState extends State<PesananFormPage> {
           const SizedBox(height: 18),
           FilledButton(
             key: const Key('pesanan_submit_button'),
-            onPressed: _isSaving ? null : _submit,
+            onPressed: isSaving ? null : _submit,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
-              child: _isSaving
+              child: isSaving
                   ? const Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       mainAxisSize: MainAxisSize.min,
@@ -348,23 +367,17 @@ class _PesananFormPageState extends State<PesananFormPage> {
     final jumlah = int.tryParse(_jumlahController.text.trim());
     final hasValidPreview = produk != null && jumlah != null && jumlah > 0;
 
-    int? totalJual;
-    int? totalModal;
-    int? biayaPlatform;
-    int? estimasiLaba;
-
+    RingkasanLabaPesanan? estimasi;
     if (hasValidPreview) {
-      totalJual = ProfitCalculator.hitungTotalJual(
+      estimasi = context.read<PesananProvider>().hitungEstimasi(
+        hargaModal: produk.hargaModal,
         hargaJual: produk.hargaJual,
         jumlah: jumlah,
       );
-      totalModal = ProfitCalculator.hitungTotalModal(
-        hargaModal: produk.hargaModal,
-        jumlah: jumlah,
-      );
-      biayaPlatform = ProfitCalculator.hitungBiayaPlatform(totalJual);
-      estimasiLaba = totalJual - totalModal - biayaPlatform;
     }
+
+    final feeLabel =
+        'Biaya Platform (${BusinessRules.platformFeePercent}% + ${RupiahFormatter.format(BusinessRules.fixedPlatformFee)})';
 
     return Card(
       key: const Key('pesanan_estimasi_card'),
@@ -380,7 +393,7 @@ class _PesananFormPageState extends State<PesananFormPage> {
               ),
             ),
             const SizedBox(height: 10),
-            if (!hasValidPreview)
+            if (estimasi == null)
               Text(
                 'Pilih produk dan masukkan jumlah valid untuk melihat estimasi biaya platform dan laba bersih.',
                 style: theme.textTheme.bodyMedium?.copyWith(
@@ -390,17 +403,17 @@ class _PesananFormPageState extends State<PesananFormPage> {
             else ...[
               _EstimasiRow(
                 label: 'Total Harga Jual',
-                value: RupiahFormatter.format(totalJual!),
+                value: RupiahFormatter.format(estimasi.totalJual),
               ),
               const SizedBox(height: 6),
               _EstimasiRow(
                 label: 'Total Harga Modal',
-                value: RupiahFormatter.format(totalModal!),
+                value: RupiahFormatter.format(estimasi.totalModal),
               ),
               const SizedBox(height: 6),
               _EstimasiRow(
-                label: 'Biaya Platform (5% + Rp1.000)',
-                value: RupiahFormatter.format(biayaPlatform!),
+                label: feeLabel,
+                value: RupiahFormatter.format(estimasi.biayaPlatform),
               ),
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 10),
@@ -408,9 +421,9 @@ class _PesananFormPageState extends State<PesananFormPage> {
               ),
               _EstimasiRow(
                 label: 'Estimasi Laba Bersih',
-                value: RupiahFormatter.format(estimasiLaba!),
+                value: RupiahFormatter.format(estimasi.laba),
                 bold: true,
-                valueColor: estimasiLaba < 0
+                valueColor: estimasi.laba < 0
                     ? colorScheme.error
                     : colorScheme.primary,
               ),

@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../database/report_dao.dart';
+import '../providers/laporan_provider.dart';
+import '../services/report_service.dart';
 import '../theme/app_theme.dart';
-import '../utils/date_formatter.dart';
 import '../utils/rupiah_formatter.dart';
 import '../widgets/monthly_profit_chart.dart';
 import '../widgets/state_views.dart';
 
 /// Page displaying monthly net profit reports (`Selesai` orders only) and top-selling products.
-class LaporanPage extends StatefulWidget {
+class LaporanPage extends StatelessWidget {
   const LaporanPage({
     super.key,
     this.reportDao,
@@ -21,97 +23,53 @@ class LaporanPage extends StatefulWidget {
   final int refreshSignal;
 
   @override
-  State<LaporanPage> createState() => _LaporanPageState();
+  Widget build(BuildContext context) {
+    final existingProvider = Provider.of<LaporanProvider?>(
+      context,
+      listen: false,
+    );
+    final useExisting =
+        existingProvider != null && reportDao == null && initialMonth == null;
+
+    if (useExisting) {
+      return _LaporanContent(refreshSignal: refreshSignal);
+    }
+
+    return ChangeNotifierProvider<LaporanProvider>(
+      create: (_) => LaporanProvider(
+        reportService: ReportService(dao: reportDao),
+        initialMonth: initialMonth,
+      )..loadLaporan(),
+      child: _LaporanContent(refreshSignal: refreshSignal),
+    );
+  }
 }
 
-class _LaporanPageState extends State<LaporanPage> {
-  late final ReportDao _reportDao;
-  late DateTime _selectedMonth;
+class _LaporanContent extends StatefulWidget {
+  const _LaporanContent({required this.refreshSignal});
 
-  LaporanBulanan? _laporan;
-  List<LabaBulananPoint> _trenLaba = const [];
-  bool _isLoading = true;
-  String? _errorMessage;
-  int _requestVersion = 0;
+  final int refreshSignal;
 
   @override
-  void initState() {
-    super.initState();
-    _reportDao = widget.reportDao ?? ReportDao();
-    final base = widget.initialMonth ?? DateTime.now();
-    _selectedMonth = DateTime(base.year, base.month);
-    _loadLaporan();
-  }
+  State<_LaporanContent> createState() => _LaporanContentState();
+}
 
+class _LaporanContentState extends State<_LaporanContent> {
   @override
-  void didUpdateWidget(covariant LaporanPage oldWidget) {
+  void didUpdateWidget(covariant _LaporanContent oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.refreshSignal != widget.refreshSignal) {
-      _loadLaporan();
-    }
-  }
-
-  String get _monthKey => DateFormatter.formatMonthKey(_selectedMonth);
-
-  String get _monthLabel =>
-      DateFormatter.formatIndonesianMonthYear(_selectedMonth);
-
-  Future<void> _loadLaporan() async {
-    final currentVersion = ++_requestVersion;
-    final key = _monthKey;
-
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
-
-    try {
-      final result = await _reportDao.getLaporanBulanan(key);
-      final tren = await _reportDao.getTrenLabaBulanan(
-        anchorMonth: _selectedMonth,
-        jumlahBulan: 6,
-      );
-      if (!mounted || currentVersion != _requestVersion) return;
-
-      setState(() {
-        _laporan = result;
-        _trenLaba = tren;
-        _isLoading = false;
-      });
-    } catch (error) {
-      if (!mounted || currentVersion != _requestVersion) return;
-
-      setState(() {
-        _isLoading = false;
-        _errorMessage = 'Gagal memuat laporan bulanan: $error';
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        context.read<LaporanProvider>().loadLaporan();
       });
     }
-  }
-
-  void _changeMonth(int deltaMonths) {
-    setState(() {
-      _selectedMonth = DateTime(
-        _selectedMonth.year,
-        _selectedMonth.month + deltaMonths,
-      );
-    });
-    _loadLaporan();
-  }
-
-  void _selectMonthKey(String yearMonth) {
-    final parts = yearMonth.split('-');
-    if (parts.length != 2) return;
-    final year = int.tryParse(parts[0]);
-    final month = int.tryParse(parts[1]);
-    if (year == null || month == null) return;
-    setState(() {
-      _selectedMonth = DateTime(year, month);
-    });
-    _loadLaporan();
   }
 
   @override
   Widget build(BuildContext context) {
+    final provider = context.watch<LaporanProvider>();
+
     return Column(
       children: [
         Padding(
@@ -124,12 +82,13 @@ class _LaporanPageState extends State<LaporanPage> {
                   IconButton(
                     key: const Key('laporan_prev_month'),
                     tooltip: 'Bulan sebelumnya',
-                    onPressed: () => _changeMonth(-1),
+                    onPressed: () =>
+                        context.read<LaporanProvider>().changeMonth(-1),
                     icon: const Icon(Icons.chevron_left),
                   ),
                   Expanded(
                     child: Text(
-                      _monthLabel,
+                      provider.monthLabel,
                       key: const Key('laporan_month_label'),
                       textAlign: TextAlign.center,
                       maxLines: 1,
@@ -142,7 +101,8 @@ class _LaporanPageState extends State<LaporanPage> {
                   IconButton(
                     key: const Key('laporan_next_month'),
                     tooltip: 'Bulan berikutnya',
-                    onPressed: () => _changeMonth(1),
+                    onPressed: () =>
+                        context.read<LaporanProvider>().changeMonth(1),
                     icon: const Icon(Icons.chevron_right),
                   ),
                 ],
@@ -150,13 +110,13 @@ class _LaporanPageState extends State<LaporanPage> {
             ),
           ),
         ),
-        Expanded(child: _buildBody(context)),
+        Expanded(child: _buildBody(context, provider)),
       ],
     );
   }
 
-  Widget _buildBody(BuildContext context) {
-    if (_isLoading) {
+  Widget _buildBody(BuildContext context, LaporanProvider provider) {
+    if (provider.isLoading) {
       return const Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -169,11 +129,14 @@ class _LaporanPageState extends State<LaporanPage> {
       );
     }
 
-    if (_errorMessage != null) {
-      return ErrorStateView(message: _errorMessage!, onRetry: _loadLaporan);
+    if (provider.error != null) {
+      return ErrorStateView(
+        message: provider.error!,
+        onRetry: () => context.read<LaporanProvider>().loadLaporan(),
+      );
     }
 
-    final laporan = _laporan;
+    final laporan = provider.laporan;
     if (laporan == null) {
       return const SizedBox.shrink();
     }
@@ -187,7 +150,7 @@ class _LaporanPageState extends State<LaporanPage> {
               : colorScheme.onSurface);
 
     return RefreshIndicator(
-      onRefresh: _loadLaporan,
+      onRefresh: () => context.read<LaporanProvider>().loadLaporan(),
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -245,12 +208,13 @@ class _LaporanPageState extends State<LaporanPage> {
                 ),
               ),
             ),
-            if (_trenLaba.isNotEmpty) ...[
+            if (provider.trenLaba.isNotEmpty) ...[
               const SizedBox(height: 12),
               MonthlyProfitChart(
-                points: _trenLaba,
-                selectedMonthKey: _monthKey,
-                onSelectMonth: _selectMonthKey,
+                points: provider.trenLaba,
+                selectedMonthKey: provider.monthKey,
+                onSelectMonth: (key) =>
+                    context.read<LaporanProvider>().selectMonthKey(key),
               ),
             ],
             const SizedBox(height: 16),
@@ -291,7 +255,7 @@ class _LaporanPageState extends State<LaporanPage> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Tidak ada pesanan berstatus Selesai pada bulan $_monthLabel.',
+                        'Tidak ada pesanan berstatus Selesai pada bulan ${provider.monthLabel}.',
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colorScheme.onSurfaceVariant,
