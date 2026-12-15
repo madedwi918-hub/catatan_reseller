@@ -38,7 +38,7 @@ Aplikasi Flutter (Material 3, offline, SQLite lokal) untuk mencatat produk, pesa
 - `lib/widgets/` — `EmptyStateView`, `ErrorStateView`, `MonthlyProfitChart`
 - `lib/utils/` — `RupiahFormatter`, `DateFormatter`, `ProfitCalculator`
 - `test/` — Unit test & widget test menyeluruh (F1–Q1)
-- `integration_test/` — belum dibuat (pengujian integrasi di perangkat berstatus BELUM DIUJI)
+- `integration_test/` — `app_flow_test.dart`: pengujian integrasi alur utama di emulator Android
 
 
 ## Cara Menjalankan
@@ -58,6 +58,7 @@ flutter run
 dart format lib test
 flutter analyze
 flutter test
+flutter test integration_test -d emulator-5554
 ```
 
 ## Ringkasan Pengujian Otomatis
@@ -92,4 +93,4 @@ Perangkat: Android Emulator Medium Phone API 37.0 (Android 17), dijalankan denga
 | Hapus produk berriwayat | Ditolak ("sudah memiliki riwayat pesanan") | LULUS |
 | Persistensi tutup/buka aplikasi | Dashboard, Produk, Pesanan, Laporan tetap sama | LULUS |
 | Build APK release | `flutter build apk --release` berhasil (`app-release.apk`, 48,7 MB) | LULUS |
-| Integration test (`integration_test/`) | Folder belum dibuat | BELUM DIUJI |
+| Integration test (`integration_test/`) | `flutter test integration_test -d emulator-5554` pada emulator Medium Phone API 37.0: alur tambah produk, pesanan, status sampai Selesai, laporan, dan retur (1 test) | LULUS |
