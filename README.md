@@ -69,23 +69,41 @@ flutter build apk --release
 
 File APK release akan dihasilkan di: `build/app/outputs/flutter-apk/app-release.apk`.
 
-## Screenshot Aplikasi
 
-> **Catatan sebelum pengumpulan:** Simpan minimal 4 tangkapan layar aplikasi ke folder `docs/screenshots/` dengan nama file di bawah agar tampil otomatis di GitHub.
+## Teknologi
 
-| Dashboard | Daftar Produk |
+- Flutter (stable) dan Dart 3
+- Penyimpanan lokal: `sqflite` (SQLite)
+- State management: `provider`
+- Navigasi: `go_router`
+- Format tanggal dan rupiah: `intl`
+
+## Screenshot
+
+| Dashboard | Produk |
 | :---: | :---: |
 | ![Dashboard](docs/screenshots/01_dashboard.png) | ![Produk](docs/screenshots/02_produk.png) |
 
-| Daftar & Detail Pesanan | Laporan & Grafik Laba |
+| Pesanan | Laporan |
 | :---: | :---: |
 | ![Pesanan](docs/screenshots/03_pesanan.png) | ![Laporan](docs/screenshots/04_laporan.png) |
+
+## Contoh Uji dari Soal
+
+| Contoh uji | Hasil |
+| :--- | :--- |
+| Jual 1 x Rp100.000, modal Rp70.000 | Biaya platform Rp6.000, laba Rp24.000 |
+| Jual 3 x Rp50.000, modal Rp30.000 | Biaya platform Rp8.500, laba Rp51.500 |
+| Pesanan 3 unit diretur | Stok bertambah 3, laba Rp0 |
+
+Ketiganya diuji otomatis di `test/business_rules_test.dart` dan didemokan langsung di emulator Android.
 
 ## Ringkasan Pengujian Aktual
 
 | Cakupan | Perintah | Status |
 | :--- | :--- | :--- |
-| Format & Analisis Statis | `dart format lib test integration_test` & `flutter analyze` | LULUS (`No issues found!`) |
-| Unit & Widget Test (F1–U1 + `BusinessRules`) | `flutter test` | LULUS (78 test) |
-| Pengujian Integrasi Android | `flutter test integration_test -d emulator-5554` | LULUS (1 alur penuh) |
-| Build APK Release | `flutter build apk --release` | LULUS (`app-release.apk`) |
+| Format & analisis statis | `dart format lib test integration_test` dan `flutter analyze` | LULUS (`No issues found!`) |
+| Unit & widget test | `flutter test` | LULUS (83 test) |
+| Pengujian integrasi Android | `flutter test integration_test -d emulator-5554` | LULUS (1 alur penuh) |
+| Demo manual di emulator Android (Medium Phone API 37.0) | `flutter run -d emulator-5554` | LULUS (semua fitur wajib dan bonus) |
+| Build APK release | `flutter build apk --release` | LULUS (`app-release.apk`) |
