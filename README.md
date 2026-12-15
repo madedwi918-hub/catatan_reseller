@@ -1,4 +1,5 @@
 # Catatan Penjualan Reseller Online
+2401010045 | Ni Made Dwi Armitha Sari
 
 Aplikasi Flutter (Material 3, offline, SQLite lokal) untuk mencatat produk, pesanan marketplace, status pengiriman/retur, laporan laba bersih bulanan, produk terlaris, serta grafik tren laba bulanan.
 
@@ -37,6 +38,8 @@ Aplikasi Flutter (Material 3, offline, SQLite lokal) untuk mencatat produk, pesa
 - `lib/widgets/` — `EmptyStateView`, `ErrorStateView`, `MonthlyProfitChart`
 - `lib/utils/` — `RupiahFormatter`, `DateFormatter`, `ProfitCalculator`
 - `test/` — Unit test & widget test menyeluruh (F1–Q1)
+- `integration_test/` — belum dibuat (pengujian integrasi di perangkat berstatus BELUM DIUJI)
+
 
 ## Cara Menjalankan
 
@@ -68,5 +71,25 @@ flutter test
 | **O1/O2/O3** | Transaksi stok atomik, rollback, snapshot harga, estimasi, transisi status & retur 1x | LULUS (`flutter test`) |
 | **R1/R2/R3** | Contoh soal & pembulatan, laba negatif, laporan bulanan, produk terlaris, Dashboard | LULUS (`flutter test`) |
 | **B1** | Grafik laba 6 bulan (positif, nol, negatif) konsisten dengan laporan | LULUS (`flutter test`) |
-| **Q1** | Regresi end-to-end + simulasi restart database, `flutter analyze`, seluruh test suite | LULUS (`flutter test`) |
-| **Demo Android** | Pengujian langsung pada emulator/perangkat Android fisik | BELUM DIUJI (perangkat Android tidak terhubung saat sesi pengujian) |
+| **Q1** | Regresi end-to-end + simulasi restart database, `flutter analyze`, seluruh test suite (69 test) | LULUS (`flutter test`) |
+| **Demo Android** | Pengujian langsung pada emulator Android Medium Phone API 37.0 (Android 17), data contoh soal | LULUS (demo manual) |
+
+## Hasil Demo Android (Aktual)
+
+Perangkat: Android Emulator Medium Phone API 37.0 (Android 17), dijalankan dengan `flutter run`.
+
+| Skenario | Hasil aktual | Status |
+| :--- | :--- | :--- |
+| Validasi produk: nama kosong, stok negatif, harga jual 0 | Ditolak dengan pesan error | LULUS |
+| Jual 1 x Rp100.000, modal Rp70.000 | Biaya Rp6.000, laba Rp24.000, stok 5 menjadi 4 | LULUS |
+| Jual 3 x Rp50.000, modal Rp30.000 | Biaya Rp8.500, laba Rp51.500, stok 5 menjadi 2 | LULUS |
+| Status Dikemas, Dikirim, Selesai | Laporan Desember 2026 Rp75.500, grafik sama dengan laporan | LULUS |
+| Produk terlaris | Produk B (3 unit) di atas Produk Uji Soal (1 unit) | LULUS |
+| Retur 3 unit | Stok bertambah 3 (1 menjadi 4), laba Rp0, laporan tetap Rp75.500 | LULUS |
+| Retur kedua | Tidak tersedia, status Retur final | LULUS |
+| Jumlah 0 dan melebihi stok | Ditolak ("Jumlah harus lebih dari 0", "Jumlah melebihi stok tersedia (4)") | LULUS |
+| Hapus produk tanpa riwayat | Dialog konfirmasi, berhasil | LULUS |
+| Hapus produk berriwayat | Ditolak ("sudah memiliki riwayat pesanan") | LULUS |
+| Persistensi tutup/buka aplikasi | Dashboard, Produk, Pesanan, Laporan tetap sama | LULUS |
+| Build APK release | `flutter build apk --release` berhasil (`app-release.apk`, 48,7 MB) | LULUS |
+| Integration test (`integration_test/`) | Folder belum dibuat | BELUM DIUJI |
